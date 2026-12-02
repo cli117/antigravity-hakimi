@@ -2200,7 +2200,6 @@
     getConvActionPrefsForTest: () => getConvActionPrefs(),
     setConvActionPrefsForTest: (patch) => setConvActionPrefs(patch),
     syncConvActionButtonsForTest: () => syncConversationActionButtons(),
-    classifyConvActionButtonForTest: (btn) => classifyConvActionButton(btn),
     getPanelLanguage: () => getPanelLanguage(),
     setPanelLanguage: (lang, opts) => applyPanelLanguage(lang, opts),
     renderModelQuotaForTest: (force = true) => renderModelQuota(force),

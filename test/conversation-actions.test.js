@@ -14,49 +14,25 @@ const {
   savePluginSettings
 } = require(path.join(ROOT, 'payload', 'dist', 'meter-collector.js'));
 
-function createConvActionsDomHarness() {
-  const mutationObservers = [];
-
-  function notifyObservers(mutation) {
-    for (const obs of mutationObservers) {
-      if (!obs.active) continue;
-      if (mutation.type === 'attributes' && obs.options?.attributes) {
-        if (obs.options.attributeFilter && !obs.options.attributeFilter.includes(mutation.attributeName)) {
-          continue;
-        }
-        obs.cb([mutation], obs);
-      } else if (mutation.type === 'childList' && obs.options?.childList !== false) {
-        obs.cb([mutation], obs);
-      }
-    }
-  }
-
-  function matchesSingleSelector(el, sel) {
+function createDomHarness() {
+  function matchesCompoundSelector(el, compound) {
     if (!el || el.nodeType !== 1) return false;
-    const raw = sel.trim();
-    if (!raw) return false;
+    let rest = compound.trim();
+    if (!rest) return false;
 
-    // 简单支持空格分隔的后代选择器（如 "div[role=\"navigation\"] [data-cascade-id]"）
-    const tokens = raw.split(/\s+/).filter(Boolean);
-    if (tokens.length > 1) {
-      if (!matchesSingleSelector(el, tokens[tokens.length - 1])) return false;
-      let cur = el.parentElement;
-      let idx = tokens.length - 2;
-      while (cur && idx >= 0) {
-        if (matchesSingleSelector(cur, tokens[idx])) idx--;
-        cur = cur.parentElement;
-      }
-      return idx < 0;
-    }
-
-    let rest = tokens[0];
     const tagMatch = rest.match(/^([a-zA-Z0-9-]+)/);
     if (tagMatch) {
       if (el.tagName !== tagMatch[1].toUpperCase()) return false;
       rest = rest.slice(tagMatch[0].length);
     }
     while (rest.length) {
-      if (rest[0] === '#') {
+      if (rest.startsWith(':not(')) {
+        const end = rest.indexOf(')');
+        if (end === -1) return false;
+        const inner = rest.slice(5, end).trim();
+        if (matchesCompoundSelector(el, inner)) return false;
+        rest = rest.slice(end + 1);
+      } else if (rest[0] === '#') {
         const m = rest.match(/^#([a-zA-Z0-9_-]+)/);
         if (!m || el.id !== m[1]) return false;
         rest = rest.slice(m[0].length);
@@ -67,15 +43,12 @@ function createConvActionsDomHarness() {
       } else if (rest[0] === '[') {
         const m = rest.match(/^\[([a-zA-Z0-9_:-]+)(?:(\*?=)"([^"]*)")?\]/);
         if (!m) return false;
-        const attrName = m[1];
-        const op = m[2];
-        const attrVal = m[3];
-        const actual = el.getAttribute(attrName);
-        if (!op) {
-          if (!el.hasAttribute(attrName)) return false;
-        } else if (op === '*=') {
-          if (actual == null || !String(actual).includes(attrVal)) return false;
-        } else if (actual !== attrVal) {
+        const actual = el.getAttribute(m[1]);
+        if (!m[2]) {
+          if (!el.hasAttribute(m[1])) return false;
+        } else if (m[2] === '*=') {
+          if (actual == null || !String(actual).includes(m[3])) return false;
+        } else if (actual !== m[3]) {
           return false;
         }
         rest = rest.slice(m[0].length);
@@ -86,12 +59,41 @@ function createConvActionsDomHarness() {
     return true;
   }
 
-  function matchesSelector(el, selector) {
+  function matchesDescendantSelector(el, selector) {
+    const parts = String(selector || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return false;
+    if (!matchesCompoundSelector(el, parts[parts.length - 1])) return false;
+    let cur = el.parentElement;
+    let idx = parts.length - 2;
+    while (cur && idx >= 0) {
+      if (matchesCompoundSelector(cur, parts[idx])) idx--;
+      cur = cur.parentElement;
+    }
+    return idx < 0;
+  }
+
+  function matchesSelectorList(el, selector) {
     return String(selector || '')
       .split(',')
       .map(s => s.trim())
       .filter(Boolean)
-      .some(part => matchesSingleSelector(el, part));
+      .some(part => matchesDescendantSelector(el, part));
+  }
+
+  // 解析注入的 <style> 中所有 {display:none!important;} 规则，评估元素是否被纯 CSS 隐藏
+  function isHiddenByInjectedStyle(doc, el) {
+    const styleEl = doc.getElementById('ag-conv-actions-style');
+    if (!styleEl || !styleEl.textContent) return false;
+    const ruleRe = /([^{}]+)\{([^}]*)\}/g;
+    let m;
+    while ((m = ruleRe.exec(styleEl.textContent)) !== null) {
+      const sel = m[1].trim();
+      const body = m[2].replace(/\s+/g, '').toLowerCase();
+      if (body.includes('display:none!important') && matchesSelectorList(el, sel)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   class FakeElement {
@@ -106,12 +108,10 @@ function createConvActionsDomHarness() {
       this.parentNode = null;
       this.hidden = false;
       this.disabled = false;
-      this.title = '';
       this.shadowRoot = null;
       this.rect = { left: 0, top: 0, width: 220, height: 28, right: 220, bottom: 28 };
       this._listeners = new Map();
       this._textContent = '';
-      this._innerHTML = '';
       this.style = {
         _props: new Map(),
         setProperty(k, v) { this._props.set(k, String(v)); },
@@ -166,21 +166,17 @@ function createConvActionsDomHarness() {
       this.children = [];
     }
     set innerHTML(html) {
-      this._innerHTML = String(html || '');
       this.children = [];
-      const stripped = this._innerHTML.replace(/<style\b[\s\S]*?<\/style>/gi, '');
+      const stripped = String(html || '').replace(/<style\b[\s\S]*?<\/style>/gi, '');
       const tagRe = /<([a-z][a-z0-9-]*)\b([^>]*)>/gi;
       let m;
       while ((m = tagRe.exec(stripped)) !== null) {
         const child = new FakeElement(m[1]);
-        const attrStr = m[2] || '';
         const attrRe = /([a-zA-Z0-9_:-]+)(?:="([^"]*)")?/g;
         let am;
-        while ((am = attrRe.exec(attrStr)) !== null) {
-          const k = am[1];
-          const val = am[2] ?? '';
-          child.setAttribute(k, val);
-          if (k === 'hidden') child.hidden = true;
+        while ((am = attrRe.exec(m[2] || '')) !== null) {
+          child.setAttribute(am[1], am[2] ?? '');
+          if (am[1] === 'hidden') child.hidden = true;
         }
         child.parentElement = this;
         child.parentNode = this;
@@ -196,14 +192,10 @@ function createConvActionsDomHarness() {
     blur() {}
     setAttribute(k, v) {
       const val = String(v);
-      const prev = this.getAttribute(k);
       this.attributes.set(k, val);
       if (k === 'id') this.id = val;
       if (k === 'class') this.className = val;
       if (k === 'hidden') this.hidden = true;
-      if (prev !== val && this.isConnected) {
-        notifyObservers({ type: 'attributes', target: this, attributeName: k });
-      }
     }
     getAttribute(k) {
       if (k === 'id' && this.id) return this.id;
@@ -216,12 +208,8 @@ function createConvActionsDomHarness() {
       return this.attributes.has(k);
     }
     removeAttribute(k) {
-      const had = this.hasAttribute(k);
       this.attributes.delete(k);
       if (k === 'hidden') this.hidden = false;
-      if (had && this.isConnected) {
-        notifyObservers({ type: 'attributes', target: this, attributeName: k });
-      }
     }
     contains(node) {
       let cur = node;
@@ -237,7 +225,6 @@ function createConvActionsDomHarness() {
       child.parentElement = this;
       child.parentNode = this;
       this.children.push(child);
-      notifyObservers({ type: 'childList', target: this, addedNodes: [child], removedNodes: [] });
       return child;
     }
     insertBefore(child, ref) {
@@ -248,7 +235,6 @@ function createConvActionsDomHarness() {
       child.parentNode = this;
       if (idx === -1) this.children.push(child);
       else this.children.splice(idx, 0, child);
-      notifyObservers({ type: 'childList', target: this, addedNodes: [child], removedNodes: [] });
       return child;
     }
     remove() {
@@ -258,11 +244,9 @@ function createConvActionsDomHarness() {
       if (idx >= 0) parent.children.splice(idx, 1);
       this.parentElement = null;
       this.parentNode = null;
-      notifyObservers({ type: 'childList', target: parent, addedNodes: [], removedNodes: [this] });
     }
     replaceChildren(...nodes) {
-      const prev = [...this.children];
-      for (const c of prev) {
+      for (const c of this.children) {
         c.parentElement = null;
         c.parentNode = null;
       }
@@ -274,9 +258,8 @@ function createConvActionsDomHarness() {
         n.parentNode = this;
         this.children.push(n);
       }
-      notifyObservers({ type: 'childList', target: this, addedNodes: [...this.children], removedNodes: prev });
     }
-    matches(sel) { return matchesSelector(this, sel); }
+    matches(sel) { return matchesSelectorList(this, sel); }
     closest(sel) {
       let cur = this;
       while (cur) {
@@ -338,51 +321,10 @@ function createConvActionsDomHarness() {
   doc.head.parentElement = doc.documentElement;
   doc.body.parentElement = doc.documentElement;
 
-  class FakeMutationObserver {
-    constructor(cb) {
-      this.cb = cb;
-      this.active = false;
-      this.options = null;
-      mutationObservers.push(this);
-    }
-    observe(_target, options) {
-      this.active = true;
-      this.options = options || { childList: true };
-    }
-    disconnect() {
-      this.active = false;
-    }
-  }
-
-  return { doc, FakeElement, FakeMutationObserver };
+  return { doc, isHiddenByInjectedStyle: (el) => isHiddenByInjectedStyle(doc, el) };
 }
 
-function makeSvgButton(doc, attrs = {}, svgAttrs = {}) {
-  const btn = doc.createElement('button');
-  for (const [k, v] of Object.entries(attrs)) {
-    btn.setAttribute(k, v);
-  }
-  const svg = doc.createElement('svg');
-  for (const [k, v] of Object.entries(svgAttrs)) {
-    svg.setAttribute(k, v);
-  }
-  btn.appendChild(svg);
-  return btn;
-}
-
-function makeIconFontButton(doc, iconName, attrs = {}) {
-  const btn = doc.createElement('button');
-  for (const [k, v] of Object.entries(attrs)) {
-    btn.setAttribute(k, v);
-  }
-  const span = doc.createElement('span');
-  span.className = 'material-symbols-outlined';
-  span.textContent = iconName;
-  btn.appendChild(span);
-  return btn;
-}
-
-function mountRendererWithHost({
+function mountRendererWithSidebarDom({
   initialSettings = null,
   localStorageInit = {},
   saveSettingsImpl = null,
@@ -391,7 +333,7 @@ function mountRendererWithHost({
   const rendererPath = path.join(ROOT, 'payload', 'dist', 'meter-renderer.js');
   if (!fs.existsSync(rendererPath)) buildRenderer();
   const code = fs.readFileSync(rendererPath, 'utf8');
-  const { doc, FakeMutationObserver } = createConvActionsDomHarness();
+  const { doc, isHiddenByInjectedStyle } = createDomHarness();
 
   const lsMap = new Map(Object.entries(localStorageInit));
   const localStorage = {
@@ -419,58 +361,45 @@ function mountRendererWithHost({
     getAccountsStatus: async () => ({ ok: false })
   };
 
-  // 构建主会话标题栏与右侧操作按钮（归档 / 置顶 / 更多 / 取消归档）
-  const titlebar = doc.createElement('div');
-  titlebar.className = 'flex items-center justify-between @container/titlebar';
-  const titleLeft = doc.createElement('div');
-  const titleTextBtn = doc.createElement('button');
-  titleTextBtn.textContent = 'Archive'; // 故意将标题命名为 Archive，校验不会误伤
-  titleTextBtn.setAttribute('title', 'Archive');
-  titleLeft.appendChild(titleTextBtn);
-  titlebar.appendChild(titleLeft);
-
-  const rightGroup = doc.createElement('div');
-  rightGroup.className = 'flex items-center shrink-0';
-  rightGroup.setAttribute('data-testid', 'pane-titlebar-toolbar');
-  const titlebarArchiveBtn = makeSvgButton(doc, { 'aria-label': 'Archive conversation (⌥⌘A)' });
-  const titlebarPinBtn = makeSvgButton(doc, { 'aria-label': 'Pin conversation' });
-  const titlebarMoreBtn = makeSvgButton(doc, { 'aria-label': 'More actions' });
-  rightGroup.appendChild(titlebarArchiveBtn);
-  rightGroup.appendChild(titlebarPinBtn);
-  rightGroup.appendChild(titlebarMoreBtn);
-  titlebar.appendChild(rightGroup);
-  doc.body.appendChild(titlebar);
-
-  // 构建左侧边栏会话行（含中文化标签与 Material Symbols 图标）
+  // 构建贴近真实 Antigravity 2.x 的侧边栏会话行与弹出菜单 DOM
   const nav = doc.createElement('div');
   nav.setAttribute('role', 'navigation');
-  const sidebarFilterBtn = makeSvgButton(doc, { 'aria-label': 'Only Archived' });
-  nav.appendChild(sidebarFilterBtn);
 
   const sidebarRow = doc.createElement('div');
-  sidebarRow.setAttribute('role', 'button');
   sidebarRow.setAttribute('data-testid', 'conversation-row-sidebar');
   sidebarRow.setAttribute('data-cascade-id', '11111111-1111-1111-1111-111111111111');
-  sidebarRow.setAttribute('aria-label', 'Archive'); // 故意模拟标题叫 Archive 的会话行
-  const sidebarArchiveBtn = makeIconFontButton(doc, 'archive', { 'aria-label': '归档会话' });
-  const sidebarPinBtn = makeIconFontButton(doc, 'keep_off', { 'aria-label': '取消置顶' });
-  const sidebarMoreBtn = makeIconFontButton(doc, 'more_vert', { 'aria-label': '更多选项' });
-  sidebarRow.appendChild(sidebarArchiveBtn);
-  sidebarRow.appendChild(sidebarPinBtn);
-  sidebarRow.appendChild(sidebarMoreBtn);
+
+  const archiveBtn = doc.createElement('button');
+  archiveBtn.setAttribute('data-testid', 'conversation-archive-button');
+  archiveBtn.setAttribute('aria-label', 'Archive conversation');
+
+  const pinBtn = doc.createElement('button');
+  pinBtn.setAttribute('data-testid', 'conversation-pin-button');
+  pinBtn.setAttribute('aria-label', 'Pin conversation');
+
+  const moreBtn = doc.createElement('button');
+  moreBtn.setAttribute('data-testid', 'conversation-more-button');
+  moreBtn.setAttribute('aria-label', 'More actions');
+
+  sidebarRow.appendChild(archiveBtn);
+  sidebarRow.appendChild(pinBtn);
+  sidebarRow.appendChild(moreBtn);
   nav.appendChild(sidebarRow);
   doc.body.appendChild(nav);
 
-  // 构建「⋮」弹出菜单（菜单中的归档与置顶绝不能被隐藏）
-  const popupMenu = doc.createElement('div');
-  popupMenu.setAttribute('role', 'menu');
-  const menuArchiveItem = makeSvgButton(doc, { role: 'menuitem', 'aria-label': 'Archive conversation' });
-  const menuPinItem = makeSvgButton(doc, { role: 'menuitem', 'aria-label': 'Pin conversation' });
-  popupMenu.appendChild(menuArchiveItem);
-  popupMenu.appendChild(menuPinItem);
-  doc.body.appendChild(popupMenu);
+  // 「⋮」菜单项即使同名 testid 也绝不能被隐藏
+  const menu = doc.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const menuArchiveItem = doc.createElement('button');
+  menuArchiveItem.setAttribute('role', 'menuitem');
+  menuArchiveItem.setAttribute('data-testid', 'conversation-archive-button');
+  const menuPinItem = doc.createElement('button');
+  menuPinItem.setAttribute('role', 'menuitem');
+  menuPinItem.setAttribute('data-testid', 'conversation-pin-button');
+  menu.appendChild(menuArchiveItem);
+  menu.appendChild(menuPinItem);
+  doc.body.appendChild(menu);
 
-  const timers = [];
   const sandbox = {
     console,
     Math,
@@ -491,9 +420,8 @@ function mountRendererWithHost({
       href: 'https://127.0.0.1/c/11111111-1111-1111-1111-111111111111'
     },
     localStorage,
-    MutationObserver: FakeMutationObserver,
     navigator: { platform: 'MacIntel', clipboard: { writeText: async () => {} } },
-    setTimeout: (fn, ms) => { const id = timers.length + 1; timers.push({ id, fn, ms }); return id; },
+    setTimeout: () => 1,
     clearTimeout: () => {},
     setInterval: () => 1,
     clearInterval: () => {},
@@ -516,74 +444,69 @@ function mountRendererWithHost({
   const shadow = host.shadowRoot;
 
   return {
-    sandbox,
     doc,
     meter,
-    host,
     shadow,
     localStorage,
     savedPayloads,
+    isHiddenByInjectedStyle,
     elements: {
-      titlebar,
-      rightGroup,
-      titleTextBtn,
-      titlebarArchiveBtn,
-      titlebarPinBtn,
-      titlebarMoreBtn,
-      nav,
-      sidebarFilterBtn,
       sidebarRow,
-      sidebarArchiveBtn,
-      sidebarPinBtn,
-      sidebarMoreBtn,
+      archiveBtn,
+      pinBtn,
+      moreBtn,
       menuArchiveItem,
       menuPinItem
     }
   };
 }
 
-test('conversation action buttons default to shown and toggle independently via settings switches', async () => {
-  const ctx = mountRendererWithHost();
-  const { meter, shadow, savedPayloads, localStorage, elements } = ctx;
+test('conversation-actions.js uses pure CSS without MutationObserver, getComputedStyle, React Fiber, or test hooks', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'conversation-actions.js'), 'utf8');
+  assert.equal(src.includes('MutationObserver'), false, 'must not register a global MutationObserver');
+  assert.equal(src.includes('getComputedStyle'), false, 'must not force style recalculation via getComputedStyle');
+  assert.equal(src.includes('__reactFiber'), false, 'must not traverse React Fiber');
+  assert.equal(src.includes('_textContent'), false, 'must not include test-only _textContent branches in production code');
+  assert.equal(src.includes('conversation-archive-button'), true);
+  assert.equal(src.includes('conversation-pin-button'), true);
+  assert.equal(src.includes('data-hakimi-hide-archive-btn'), true);
+  assert.equal(src.includes('data-hakimi-hide-pin-btn'), true);
+});
+
+test('pure CSS switches independently toggle archive and pin buttons, sync i18n badges, and clean up on dispose', async () => {
+  const ctx = mountRendererWithSidebarDom();
+  const { doc, meter, shadow, localStorage, savedPayloads, isHiddenByInjectedStyle, elements } = ctx;
   try {
     const archiveSwitch = shadow.getElementById('btn-toggle-archive-visibility');
     const pinSwitch = shadow.getElementById('btn-toggle-pin-visibility');
     const badge = shadow.getElementById('conv-actions-badge');
 
-    assert.ok(archiveSwitch, 'Archive visibility switch must exist in settings tab');
-    assert.ok(pinSwitch, 'Pin visibility switch must exist in settings tab');
+    assert.ok(archiveSwitch, 'Archive visibility switch must exist');
+    assert.ok(pinSwitch, 'Pin visibility switch must exist');
     assert.deepEqual({ ...meter.getConvActionPrefsForTest() }, { showArchiveButton: true, showPinButton: true });
-    assert.equal(archiveSwitch.getAttribute('aria-checked'), 'true');
-    assert.equal(pinSwitch.getAttribute('aria-checked'), 'true');
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-archive-btn'), null);
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-pin-btn'), null);
+    assert.equal(doc.getElementById('ag-conv-actions-style'), null, 'style tag is lazy-injected only when hiding');
     assert.equal(badge.textContent, '全部显示');
-    assert.equal(elements.titlebarArchiveBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.titlebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
+    assert.equal(isHiddenByInjectedStyle(elements.archiveBtn), false);
+    assert.equal(isHiddenByInjectedStyle(elements.pinBtn), false);
 
-    // 1. 仅关闭「显示归档按钮」
+    // 1. 仅关闭归档按钮显示
     archiveSwitch.click();
     assert.deepEqual({ ...meter.getConvActionPrefsForTest() }, { showArchiveButton: false, showPinButton: true });
     assert.equal(archiveSwitch.getAttribute('aria-checked'), 'false');
     assert.equal(pinSwitch.getAttribute('aria-checked'), 'true');
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-archive-btn'), 'true');
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-pin-btn'), null);
     assert.equal(badge.textContent, '已隐藏归档');
 
-    // 顶栏与侧边栏归档按钮均隐藏，置顶与更多按钮保持可见
-    assert.equal(elements.titlebarArchiveBtn.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-    assert.equal(elements.sidebarArchiveBtn.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-    assert.equal(elements.titlebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.sidebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.titlebarMoreBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.sidebarMoreBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
+    // 纯 CSS 精确命中侧边栏归档按钮，不影响置顶、更多按钮及菜单项
+    assert.equal(isHiddenByInjectedStyle(elements.archiveBtn), true);
+    assert.equal(isHiddenByInjectedStyle(elements.pinBtn), false);
+    assert.equal(isHiddenByInjectedStyle(elements.moreBtn), false);
+    assert.equal(isHiddenByInjectedStyle(elements.menuArchiveItem), false);
+    assert.equal(isHiddenByInjectedStyle(elements.menuPinItem), false);
 
-    // 标题按钮、会话行本身、过滤器、以及「⋮」菜单项绝不受影响
-    assert.equal(elements.titleTextBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.sidebarRow.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.sidebarFilterBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.menuArchiveItem.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.menuPinItem.getAttribute('data-hakimi-conv-action-hidden'), null);
-
-    // 样式表已注入，配置已持久化
-    const styleEl = ctx.doc.getElementById('ag-conv-actions-style');
-    assert.ok(styleEl && styleEl.textContent.includes('data-hakimi-conv-action-hidden="true"'));
     assert.deepEqual(JSON.parse(localStorage.getItem('ag_conv_action_buttons_v1')), {
       showArchiveButton: false,
       showPinButton: true
@@ -592,177 +515,44 @@ test('conversation action buttons default to shown and toggle independently via 
       uiPreferences: { showArchiveButton: false, showPinButton: true }
     });
 
-    // 2. 再关闭「显示置顶按钮」
+    // 2. 再关闭置顶按钮显示（后续动态插入的新会话行无需 Observer 也能即时被 CSS 隐藏）
     pinSwitch.click();
-    assert.deepEqual({ ...meter.getConvActionPrefsForTest() }, { showArchiveButton: false, showPinButton: false });
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-pin-btn'), 'true');
     assert.equal(badge.textContent, '已隐藏 2 项');
-    assert.equal(elements.titlebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-    assert.equal(elements.sidebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), 'true');
+    assert.equal(isHiddenByInjectedStyle(elements.pinBtn), true);
 
-    // 3. 切换面板语言为英文，徽章文案同步更新
+    const lateArchiveBtn = doc.createElement('button');
+    lateArchiveBtn.setAttribute('data-testid', 'conversation-archive-button');
+    elements.sidebarRow.appendChild(lateArchiveBtn);
+    assert.equal(isHiddenByInjectedStyle(lateArchiveBtn), true);
+
+    // 3. 切换面板语言为繁中与英文，徽章同步更新
+    await meter.setPanelLanguage('zh-TW', { persist: false });
+    assert.equal(badge.textContent, '已隱藏 2 項');
     await meter.setPanelLanguage('en', { persist: false });
     assert.equal(badge.textContent, '2 Hidden');
 
-    // 4. 重新打开归档，仅保留置顶隐藏
+    // 4. 恢复归档按钮显示，仅保留置顶隐藏
     archiveSwitch.click();
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-archive-btn'), null);
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-pin-btn'), 'true');
     assert.equal(badge.textContent, 'Pin Hidden');
-    assert.equal(elements.titlebarArchiveBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.sidebarArchiveBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.titlebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-    assert.equal(elements.sidebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), 'true');
+    assert.equal(isHiddenByInjectedStyle(elements.archiveBtn), false);
+    assert.equal(isHiddenByInjectedStyle(elements.pinBtn), true);
 
-    // 5. 全部重新打开，所有隐藏标记清除
-    pinSwitch.click();
-    assert.equal(badge.textContent, 'All Shown');
-    assert.equal(elements.titlebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(elements.sidebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
-  } finally {
+    // 5. dispose 彻底清理 <html> 属性与注入样式表
     meter.dispose();
-  }
-});
-
-test('classifier supports testid, i18n labels, icon fonts, Lucide SVG, React Fiber tooltip, and protects non-targets', () => {
-  const ctx = mountRendererWithHost();
-  const { doc, meter, elements } = ctx;
-  try {
-    // 1. data-testid 识别与排除
-    const testIdArchive = makeSvgButton(doc, { 'data-testid': 'archive-conversation-button' });
-    const testIdPin = makeSvgButton(doc, { 'data-testid': 'pane-pin-btn' });
-    const testIdUnarchive = makeSvgButton(doc, { 'data-testid': 'unarchive-conversation-button' });
-    const testIdPinTab = makeSvgButton(doc, { 'data-testid': 'pin-tab-button' });
-    assert.equal(meter.classifyConvActionButtonForTest(testIdArchive), 'archive');
-    assert.equal(meter.classifyConvActionButtonForTest(testIdPin), 'pin');
-    assert.equal(meter.classifyConvActionButtonForTest(testIdUnarchive), null);
-    assert.equal(meter.classifyConvActionButtonForTest(testIdPinTab), null);
-
-    // 2. 纯 Lucide SVG / Material Symbols / aria-hidden 图标字体（无 aria-label）
-    const lucideArchive = makeSvgButton(doc, {}, { class: 'w-4 h-4 lucide lucide-archive' });
-    const lucidePin = makeSvgButton(doc, {}, { class: 'lucide lucide-pin-off' });
-    const matKeep = makeIconFontButton(doc, 'keep');
-    const matUnarchive = makeIconFontButton(doc, 'unarchive');
-    const ariaHiddenArchive = doc.createElement('button');
-    ariaHiddenArchive.setAttribute('aria-label', 'Archive');
-    const ariaHiddenSpan = doc.createElement('span');
-    ariaHiddenSpan.setAttribute('aria-hidden', 'true');
-    ariaHiddenSpan.textContent = 'archive';
-    ariaHiddenArchive.appendChild(ariaHiddenSpan);
-    assert.equal(meter.classifyConvActionButtonForTest(lucideArchive), 'archive');
-    assert.equal(meter.classifyConvActionButtonForTest(lucidePin), 'pin');
-    assert.equal(meter.classifyConvActionButtonForTest(matKeep), 'pin');
-    assert.equal(meter.classifyConvActionButtonForTest(matUnarchive), null);
-    assert.equal(meter.classifyConvActionButtonForTest(ariaHiddenArchive), 'archive');
-
-    // 3. 已归档会话的「取消归档」即使图标未切换也不能被隐藏
-    const unarchiveLabeled = makeIconFontButton(doc, 'archive', { 'aria-label': '取消归档' });
-    assert.equal(meter.classifyConvActionButtonForTest(unarchiveLabeled), null);
-
-    // 4. React Fiber Tooltip 兜底（含 content prop 与 Radix Tooltip children）
-    const fiberArchive = makeSvgButton(doc);
-    fiberArchive.__reactFiber$mock = {
-      stateNode: fiberArchive,
-      return: {
-        stateNode: null,
-        memoizedProps: { content: 'Archive this conversation' },
-        return: { stateNode: elements.rightGroup, memoizedProps: { title: 'Pin' } }
-      }
-    };
-    assert.equal(meter.classifyConvActionButtonForTest(fiberArchive), 'archive');
-
-    const radixPin = makeSvgButton(doc);
-    radixPin.__reactFiber$mock = {
-      stateNode: radixPin,
-      return: {
-        stateNode: null,
-        memoizedProps: {
-          children: [
-            { props: { asChild: true } },
-            { props: { children: 'Pin conversation (⇧⌘P)' } }
-          ]
-        }
-      }
-    };
-    assert.equal(meter.classifyConvActionButtonForTest(radixPin), 'pin');
-
-    // 5. 父容器带多个按钮时 Fiber 向上遍历必须停止，避免把「更多」按钮误判为父级标题
-    const fiberMore = makeSvgButton(doc);
-    elements.rightGroup.appendChild(fiberMore);
-    fiberMore.__reactFiber$mock = {
-      stateNode: fiberMore,
-      return: {
-        stateNode: elements.rightGroup,
-        memoizedProps: { label: 'Archive' }
-      }
-    };
-    assert.equal(meter.classifyConvActionButtonForTest(fiberMore), null);
-
-    // 6. 带可见文本的非图标按钮（如会话标题 "Pin"）绝不匹配
-    const textOnlyBtn = doc.createElement('button');
-    textOnlyBtn.textContent = 'Pin';
-    textOnlyBtn.setAttribute('title', 'Pin');
-    assert.equal(meter.classifyConvActionButtonForTest(textOnlyBtn), null);
-
-    // 7. 聊天消息工具栏内的按钮绝不匹配
-    const msgToolbar = doc.createElement('div');
-    msgToolbar.setAttribute('data-testid', 'cascade-system-message-toolbar');
-    const msgBtn = makeSvgButton(doc, { 'aria-label': 'Archive' });
-    msgToolbar.appendChild(msgBtn);
-    doc.body.appendChild(msgToolbar);
-    assert.equal(meter.classifyConvActionButtonForTest(msgBtn), null);
-  } finally {
-    meter.dispose();
-  }
-});
-
-test('MutationObserver immediately hides dynamically mounted hover buttons, split-pane titlebars, and Pin->Unpin transitions', () => {
-  const ctx = mountRendererWithHost();
-  const { doc, meter, elements } = ctx;
-  try {
-    meter.setConvActionPrefsForTest({ showArchiveButton: false, showPinButton: false });
-
-    // 1. 模拟悬停侧边栏行时动态插入的新归档按钮
-    const hoverRow = doc.createElement('div');
-    hoverRow.setAttribute('data-testid', 'conversation-row-sidebar');
-    hoverRow.setAttribute('data-cascade-id', '22222222-2222-2222-2222-222222222222');
-    elements.nav.appendChild(hoverRow);
-
-    const dynamicArchive = makeSvgButton(doc, { 'aria-label': 'Archive' });
-    hoverRow.appendChild(dynamicArchive);
-    assert.equal(dynamicArchive.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-
-    // 2. 模拟分屏打开第二个对话窗格的标题栏
-    const splitTitlebar = doc.createElement('div');
-    splitTitlebar.className = 'flex @container/titlebar';
-    const splitArchive = makeSvgButton(doc, { 'aria-label': '归档此会话' });
-    const splitPin = makeSvgButton(doc, { 'aria-label': 'Pin' });
-    splitTitlebar.appendChild(splitArchive);
-    splitTitlebar.appendChild(splitPin);
-    doc.body.appendChild(splitTitlebar);
-    assert.equal(splitArchive.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-    assert.equal(splitPin.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-
-    // 3. 模拟 Pin 按钮状态从 Pin -> Unpin 属性变化后保持隐藏
-    splitPin.setAttribute('aria-label', 'Unpin conversation');
-    assert.equal(splitPin.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-
-    // 4. 模拟归档按钮变为 Unarchive（打开已归档会话）后自动解除隐藏
-    splitArchive.setAttribute('aria-label', 'Unarchive conversation');
-    assert.equal(splitArchive.getAttribute('data-hakimi-conv-action-hidden'), null);
-
-    // 5. dispose 彻底清理样式表与所有标记属性
-    meter.dispose();
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-archive-btn'), null);
+    assert.equal(doc.documentElement.getAttribute('data-hakimi-hide-pin-btn'), null);
     assert.equal(doc.getElementById('ag-conv-actions-style'), null);
-    assert.equal(dynamicArchive.getAttribute('data-hakimi-conv-action-hidden'), null);
-    assert.equal(dynamicArchive.getAttribute('data-hakimi-conv-action'), null);
-    assert.equal(splitPin.getAttribute('data-hakimi-conv-action-hidden'), null);
   } finally {
     try { meter.dispose(); } catch {}
   }
 });
 
-test('showArchiveButton and showPinButton persist across savePluginSettings / getPluginSettings and hydrate on restart', async () => {
+test('showArchiveButton and showPinButton persist via savePluginSettings / getPluginSettings and hydrate on restart', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-conv-actions-persist-'));
   try {
-    // 1. 通过真实 collector 落盘
     const saveRes = savePluginSettings(
       { uiPreferences: { showArchiveButton: false, showPinButton: true } },
       tmpDir
@@ -774,8 +564,7 @@ test('showArchiveButton and showPinButton persist across savePluginSettings / ge
     assert.equal(loaded.uiPreferences.showArchiveButton, false);
     assert.equal(loaded.uiPreferences.showPinButton, true);
 
-    // 2. 模拟新启动窗口通过 restoreSettingsFromHost 恢复配置
-    const ctx = mountRendererWithHost({
+    const ctx = mountRendererWithSidebarDom({
       getSettingsImpl: async () => getPluginSettings({ agDir: tmpDir }),
       saveSettingsImpl: async (payload) => savePluginSettings(payload, tmpDir)
     });
@@ -785,8 +574,10 @@ test('showArchiveButton and showPinButton persist across savePluginSettings / ge
         showArchiveButton: false,
         showPinButton: true
       });
-      assert.equal(ctx.elements.titlebarArchiveBtn.getAttribute('data-hakimi-conv-action-hidden'), 'true');
-      assert.equal(ctx.elements.titlebarPinBtn.getAttribute('data-hakimi-conv-action-hidden'), null);
+      assert.equal(ctx.doc.documentElement.getAttribute('data-hakimi-hide-archive-btn'), 'true');
+      assert.equal(ctx.doc.documentElement.getAttribute('data-hakimi-hide-pin-btn'), null);
+      assert.equal(ctx.isHiddenByInjectedStyle(ctx.elements.archiveBtn), true);
+      assert.equal(ctx.isHiddenByInjectedStyle(ctx.elements.pinBtn), false);
       assert.equal(ctx.shadow.getElementById('btn-toggle-archive-visibility').getAttribute('aria-checked'), 'false');
       assert.equal(ctx.shadow.getElementById('btn-toggle-pin-visibility').getAttribute('aria-checked'), 'true');
     } finally {
