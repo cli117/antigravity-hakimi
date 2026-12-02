@@ -5,10 +5,14 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const {
   getVSCodeAgyBinaryPath,
   runVSCodeAntigravityRegionUnlock,
-} = require('../unlock/vscode-antigravity-region-unlock.js');
+  parseArgs,
+} = require('../scripts/vscode-unlock.js');
+
+const SCRIPT_PATH = path.resolve(__dirname, '../scripts/vscode-unlock.js');
 
 function encodeArm64BCond(cond, fromOff, toOff) {
   const imm19 = (toOff - fromOff) / 4;
@@ -175,6 +179,96 @@ test('VSCode adapter expands ~ and patches through a custom symlink path contain
     assert.equal(applied.changed, true);
     assert.equal(applied.targetPath, fs.realpathSync(actualPath));
     assert.equal(runVSCodeAntigravityRegionUnlock(options).status, 'patched');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('VSCode adapter reports UNSUPPORTED_PLATFORM on win32 and UNSUPPORTED_CLI_BINARY for shell wrappers', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hakimi-vscode-guard-'));
+  try {
+    const homeDir = path.join(tmp, 'home');
+    const winRes = runVSCodeAntigravityRegionUnlock({ action: 'analyze', homeDir, platform: 'win32' });
+    assert.equal(winRes.ok, false);
+    assert.equal(winRes.code, 'UNSUPPORTED_PLATFORM');
+
+    const winApply = runVSCodeAntigravityRegionUnlock({ action: 'apply', homeDir, platform: 'win32' });
+    assert.equal(winApply.ok, false);
+    assert.equal(winApply.code, 'UNSUPPORTED_PLATFORM');
+
+    const wrapper = getVSCodeAgyBinaryPath({ homeDir, platform: 'darwin' });
+    fs.mkdirSync(path.dirname(wrapper), { recursive: true });
+    fs.writeFileSync(wrapper, '#!/bin/sh\necho hi\n', { mode: 0o755 });
+
+    const analyzeWrap = runVSCodeAntigravityRegionUnlock({ action: 'analyze', homeDir, platform: 'darwin' });
+    assert.equal(analyzeWrap.found, true);
+    assert.equal(analyzeWrap.status, 'unsupported');
+    assert.ok(analyzeWrap.reason);
+
+    const applyWrap = runVSCodeAntigravityRegionUnlock({ action: 'apply', homeDir, platform: 'darwin' });
+    assert.equal(applyWrap.ok, false);
+    assert.equal(applyWrap.code, 'UNSUPPORTED_CLI_BINARY');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('VSCode adapter preserves official Antigravity.app protection and CLI exit codes/reasons', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hakimi-vscode-cli-'));
+  try {
+    const homeDir = path.join(tmp, 'home');
+    const officialPath = path.join(tmp, 'Antigravity.app', 'Contents', 'Resources', 'bin', 'agy');
+    const { buf } = buildSyntheticAgy(officialPath);
+
+    const officialAnalyze = runVSCodeAntigravityRegionUnlock({
+      action: 'analyze',
+      binaryPath: officialPath,
+      homeDir,
+      platform: 'darwin',
+    });
+    assert.equal(officialAnalyze.isOfficialProtected, true);
+    assert.equal(officialAnalyze.status, 'unsupported');
+
+    const officialApply = runVSCodeAntigravityRegionUnlock({
+      action: 'apply',
+      binaryPath: officialPath,
+      homeDir,
+      platform: 'darwin',
+    });
+    assert.equal(officialApply.ok, false);
+    assert.equal(officialApply.code, 'OFFICIAL_APP_FORBIDDEN');
+    assert.deepEqual(fs.readFileSync(officialPath), buf);
+
+    assert.deepEqual(parseArgs(['--apply', '--analyze', '--json']), {
+      action: 'analyze',
+      binaryPath: null,
+      json: true,
+      help: false,
+    });
+    assert.throws(() => parseArgs(['--binary', '--analyze']));
+    assert.throws(() => parseArgs(['--bogus']));
+
+    const cliOfficial = spawnSync(process.execPath, [SCRIPT_PATH, '--apply', '--analyze', '--binary', officialPath], {
+      env: { ...process.env, HOME: homeDir },
+      encoding: 'utf8',
+    });
+    assert.equal(cliOfficial.status, 1);
+    assert.match(cliOfficial.stdout, /\[unsupported\]/);
+    assert.match(cliOfficial.stdout, /Antigravity\.app/);
+
+    const validPath = getVSCodeAgyBinaryPath({ homeDir, platform: 'darwin' });
+    buildSyntheticAgy(validPath);
+    const cliOk = spawnSync(process.execPath, [SCRIPT_PATH, '--apply', '--analyze'], {
+      env: { ...process.env, HOME: homeDir },
+      encoding: 'utf8',
+    });
+    assert.equal(cliOk.status, 0, cliOk.stderr + cliOk.stdout);
+    assert.match(cliOk.stdout, /\[unpatched\]/);
+
+    const cliHelp = spawnSync(process.execPath, [SCRIPT_PATH, '--apply', '--help'], { encoding: 'utf8' });
+    assert.equal(cliHelp.status, 0);
+    const cliBadArg = spawnSync(process.execPath, [SCRIPT_PATH, '--unknown'], { encoding: 'utf8' });
+    assert.equal(cliBadArg.status, 2);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
