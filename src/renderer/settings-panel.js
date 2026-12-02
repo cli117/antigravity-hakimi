@@ -1,3 +1,85 @@
+  const networkCard = el('network-settings-card');
+  const networkEnabled = el('network-enabled');
+  const networkAddress = el('network-address');
+  const networkBadge = el('network-settings-badge');
+  const networkSave = el('network-save');
+  const networkRestart = el('network-restart');
+  const networkResult = el('network-result');
+  let savedNetworkSettings = null;
+  let networkSaving = false;
+
+  function renderNetworkSettings() {
+    if (!networkCard) return;
+    networkCard.hidden = Boolean(getRemoteSshMeta());
+    if (!savedNetworkSettings) return;
+    const enabled = networkEnabled.getAttribute('aria-checked') === 'true';
+    const dirty = enabled !== savedNetworkSettings.enabled || networkAddress.value.trim() !== savedNetworkSettings.url;
+    const pending = savedNetworkSettings.restartRequired;
+    networkEnabled.disabled = networkSaving;
+    networkAddress.disabled = networkSaving || !enabled;
+    networkSave.disabled = networkSaving || !dirty;
+    networkRestart.hidden = dirty || !pending;
+    let status = savedNetworkSettings.enabled ? 'on' : 'off';
+    if (pending) status = 'pending';
+    if (dirty) status = 'unsaved';
+    networkBadge.textContent = t(`network.${status}`);
+    networkBadge.className = `key-pill ${dirty || pending ? 'pill-warn' : savedNetworkSettings.enabled ? 'pill-ok' : 'pill-muted'}`;
+  }
+
+  function showNetworkResult(text) {
+    networkResult.textContent = text;
+    networkResult.hidden = false;
+  }
+
+  async function refreshNetworkSettings() {
+    if (!networkCard || getRemoteSshMeta()) return;
+    try {
+      const res = await window.contextMeterAPI.networkSettings();
+      if (!res.ok) throw new Error(res.error);
+      savedNetworkSettings = res.data;
+      networkEnabled.setAttribute('aria-checked', String(res.data.enabled));
+      networkEnabled.dataset.checked = String(res.data.enabled);
+      networkAddress.value = res.data.url;
+      renderNetworkSettings();
+    } catch (error) {
+      networkBadge.textContent = t('mod.readFail');
+      showNetworkResult(error.message);
+    }
+  }
+
+  networkEnabled?.addEventListener('click', () => {
+    const enabled = networkEnabled.getAttribute('aria-checked') !== 'true';
+    networkEnabled.setAttribute('aria-checked', String(enabled));
+    networkEnabled.dataset.checked = String(enabled);
+    renderNetworkSettings();
+  });
+  networkAddress?.addEventListener('input', renderNetworkSettings);
+  networkSave?.addEventListener('click', async () => {
+    networkSaving = true;
+    renderNetworkSettings();
+    try {
+      const res = await window.contextMeterAPI.networkSettings({
+        enabled: networkEnabled.getAttribute('aria-checked') === 'true',
+        url: networkAddress.value
+      });
+      if (!res.ok) throw new Error(res.error);
+      savedNetworkSettings = res.data;
+      networkAddress.value = res.data.url;
+      showNetworkResult(t(res.data.restartRequired ? 'network.savedPending' : 'network.saved'));
+    } catch (error) {
+      showNetworkResult(error.message);
+    } finally {
+      networkSaving = false;
+      renderNetworkSettings();
+    }
+  });
+  networkRestart?.addEventListener('click', async () => {
+    const res = await invokeRestartHostApi();
+    if (!res.ok || res.supported === false) showNetworkResult(res.error || t('msg.noHostBridge'));
+  });
+  renderNetworkSettings();
+  void refreshNetworkSettings();
+
   // -------------------------------------------------------------
   // -------------------------------------------------------------
   // 模块 1.5: 插件面板语言 (Context Meter) 与客户端语言 (Antigravity)
@@ -54,6 +136,7 @@
     setPanelLanguageInternal(nextLang);
     syncPanelLanguageButtons(nextLang);
     applyStaticPanelTranslations(shadow);
+    renderNetworkSettings();
 
     try {
       if (colorDrawerArrow && colorDrawerBody) {

@@ -251,6 +251,19 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
   }
 }
 
+async function handleNetworkSettings(event, input) {
+  if (!isLocalMainFrameSender(event)) throw new Error('仅允许本机主聊天窗口');
+  if (getRemoteBackendForSender(event.sender)) {
+    return { ok: false, error: '请在本机窗口配置网络代理' };
+  }
+  try {
+    const { getNetworkSettings, saveNetworkSettings } = require('./hakimi-network');
+    return { ok: true, data: input === undefined ? getNetworkSettings() : saveNetworkSettings(input) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
 async function handleRestartHost(event, options = {}) {
   const url = isLocalMainFrameSender(event);
   if (!url) throw new Error('仅允许本机主聊天窗口');
@@ -453,6 +466,8 @@ function registerIpcOnce() {
   });
 
   ipcMain.handle('context-meter:restart-host', handleRestartHost);
+
+  ipcMain.handle('context-meter:network-settings', handleNetworkSettings);
 
   ipcMain.on('context-meter:get-chinese-config-sync', (event) => {
     try {
@@ -819,6 +834,9 @@ exports.installContextMeter = function (win) {
 
   if (!boundWindows.has(win)) {
     boundWindows.add(win);
+    if (!getRemoteBackendForWindow(win) && win.webContents?.session) {
+      void require('./hakimi-network').configureProxySession(win.webContents.session);
+    }
     if (process.platform === 'win32') {
       try {
         if (typeof win.setMenuBarVisibility === 'function') win.setMenuBarVisibility(false);
@@ -1573,6 +1591,7 @@ async function handleCodeBlockRunStop(event, runId, deps = {}) {
 }
 
 exports.handleModulesStatus = handleModulesStatus;
+exports.handleNetworkSettings = handleNetworkSettings;
 exports.handleToggleModule = handleToggleModule;
 exports.handleRestartHost = handleRestartHost;
 exports.probeRemoteAccountIdentity = probeRemoteAccountIdentity;

@@ -10,6 +10,7 @@ const PROJECT_VERSION = '0.8.3';
 
 const DEFAULT_CONFIG = {
   schemaVersion: SCHEMA_VERSION,
+  networkProxy: { enabled: false, url: '' },
   modules: {
     meter: {
       enabled: true,
@@ -43,6 +44,7 @@ function loadModulesConfig() {
     try {
       const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
       if (parsed && parsed.modules) {
+        current.networkProxy = { ...DEFAULT_CONFIG.networkProxy, ...parsed.networkProxy };
         current.modules.meter = Object.assign(
           {},
           DEFAULT_CONFIG.modules.meter,
@@ -70,6 +72,7 @@ function saveModulesConfig(cfg) {
   fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
   const sanitized = {
     schemaVersion: SCHEMA_VERSION,
+    networkProxy: cfg.networkProxy || DEFAULT_CONFIG.networkProxy,
     modules: {
       meter: {
         enabled: cfg?.modules?.meter?.enabled !== false,
