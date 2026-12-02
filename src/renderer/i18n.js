@@ -1161,7 +1161,19 @@
       'icon.modal.failed': { 'zh-CN': '图标替换未执行（当前版本未受影响）：{err}', 'zh-TW': '圖示替換未執行（目前版本未受影響）：{err}', en: 'Icon swap aborted (current app untouched): {err}' },
       'icon.lastResult.okCustom': { 'zh-CN': '✔ 自定义应用图标已生效！', 'zh-TW': '✔ 自訂應用圖示已生效！', en: '✔ Custom app icon applied!' },
       'icon.lastResult.okRestore': { 'zh-CN': '✔ 已恢复为官方默认应用图标！', 'zh-TW': '✔ 已恢復為官方預設應用圖示！', en: '✔ Official default app icon restored!' },
-      'icon.lastResult.fail': { 'zh-CN': '上次图标冷替换未完成：{err}', 'zh-TW': '上次圖示冷替換未完成：{err}', en: 'Previous icon cold-swap did not complete: {err}' }
+      'icon.lastResult.fail': { 'zh-CN': '上次图标冷替换未完成：{err}', 'zh-TW': '上次圖示冷替換未完成：{err}', en: 'Previous icon cold-swap did not complete: {err}' },
+
+      // 会话快捷按钮显示（归档 / 置顶防误触）
+      'settings.convActions.title': { 'zh-CN': '🔘 会话快捷按钮显示', 'zh-TW': '🔘 工作階段快捷按鈕顯示', en: '🔘 Conversation Action Buttons' },
+      'settings.convActions.desc': { 'zh-CN': '分别控制会话顶栏与侧边栏外露的归档、置顶图标按钮显示，防止误触；隐藏后仍可在右侧「⋮」菜单或右键菜单中操作，实时生效无需重启。', 'zh-TW': '分別控制工作階段頂欄與側邊欄外露的封存、置頂圖示按鈕顯示，防止誤觸；隱藏後仍可在右側「⋮」選單或右鍵選單中操作，即時生效無需重啟。', en: 'Toggle inline Archive and Pin icon buttons in conversation titlebars and sidebar rows to prevent accidental clicks. Actions remain accessible in the "⋮" and context menus, and take effect immediately.' },
+      'settings.convActions.badgeAllShown': { 'zh-CN': '全部显示', 'zh-TW': '全部顯示', en: 'All Shown' },
+      'settings.convActions.badgeArchiveHidden': { 'zh-CN': '已隐藏归档', 'zh-TW': '已隱藏封存', en: 'Archive Hidden' },
+      'settings.convActions.badgePinHidden': { 'zh-CN': '已隐藏置顶', 'zh-TW': '已隱藏置頂', en: 'Pin Hidden' },
+      'settings.convActions.badgeBothHidden': { 'zh-CN': '已隐藏 2 项', 'zh-TW': '已隱藏 2 項', en: '2 Hidden' },
+      'settings.convActions.archiveTitle': { 'zh-CN': '显示归档按钮', 'zh-TW': '顯示封存按鈕', en: 'Show Archive Button' },
+      'settings.convActions.archiveSub': { 'zh-CN': '关闭后隐藏外露归档图标，避免点击标题栏或悬停侧边栏时误触归档', 'zh-TW': '關閉後隱藏外露封存圖示，避免點擊標題欄或懸停側邊欄時誤觸封存', en: 'Hide inline Archive icons in titlebars and sidebar hover rows to avoid accidental archiving' },
+      'settings.convActions.pinTitle': { 'zh-CN': '显示置顶按钮', 'zh-TW': '顯示置頂按鈕', en: 'Show Pin Button' },
+      'settings.convActions.pinSub': { 'zh-CN': '关闭后隐藏外露置顶 / 取消置顶图标，界面更清爽', 'zh-TW': '關閉後隱藏外露置頂 / 取消置頂圖示，介面更清爽', en: 'Hide inline Pin / Unpin icons for a cleaner header and sidebar' }
   };
 
   function t(key, vars = null) {
