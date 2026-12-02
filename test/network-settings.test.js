@@ -10,9 +10,11 @@ const { spawnSync } = require('node:child_process');
 const network = require('../payload/dist/hakimi-network');
 
 test('HTTP proxy input accepts Clash endpoints and rejects unsupported address components', () => {
+  assert.deepEqual(network.normalizeProxy(null), { enabled: false, url: '' });
   assert.deepEqual(network.normalizeProxy({ enabled: true, url: ' http://localhost:7897/ ' }), {
     enabled: true, url: 'http://localhost:7897'
   });
+  assert.throws(() => network.normalizeProxy({ enabled: true, url: 'localhost:7897' }), /HTTP/);
   for (const url of ['', 'localhost:7897', 'https://localhost:7897', 'socks5://localhost:7897',
     'http://user:pass@localhost:7897', 'http://localhost:7897/path', 'http://localhost:7897?x=1']) {
     assert.throws(() => network.normalizeProxy({ enabled: true, url }), url);
@@ -180,4 +182,100 @@ test('proxy settings IPC rejects non-local frames and Remote SSH before accessin
   } finally {
     Module._load = originalLoad;
   }
+});
+
+test('initializeNetwork fails open on malformed stored config, bad env snapshot, or setProxy rejection', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakimi-network-corrupt-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'modules.json'), JSON.stringify({
+      schemaVersion: '0.8.3',
+      networkProxy: { enabled: true, url: 'not-a-valid-url' },
+      modules: { meter: { enabled: true }, chinese: { enabled: true, language: 'zh-CN' } }
+    }));
+    const modulePath = path.resolve(__dirname, '../payload/dist/hakimi-network.js');
+    const code = `(async () => {
+      const assert = require('node:assert/strict');
+      const network = require(${JSON.stringify(modulePath)});
+      let unhandled = false;
+      process.on('unhandledRejection', () => { unhandled = true; });
+      const electron = {
+        app: { whenReady: () => Promise.resolve() },
+        session: { defaultSession: { setProxy: () => Promise.reject(new Error('session-boom')) } }
+      };
+      // Corrupted stored URL + corrupted ORIGINAL_ENV JSON must not throw at startup
+      assert.doesNotThrow(() => network.initializeNetwork(electron));
+      assert.equal(process.env.HAKIMI_NETWORK_ORIGINAL_ENV, undefined);
+      assert.equal(network.getNetworkSettings().restartRequired, true);
+      // Saving valid config then re-initializing with rejecting setProxy must not trigger unhandledRejection
+      network.saveNetworkSettings({ enabled: true, url: 'http://127.0.0.1:7897' });
+      assert.doesNotThrow(() => network.initializeNetwork(electron));
+      await network.configureProxySession(null);
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(unhandled, false);
+    })();`;
+    const child = spawnSync(process.execPath, ['-e', code], {
+      env: { ...process.env, AG_METER_STATE_DIR: dir, HAKIMI_NETWORK_ORIGINAL_ENV: '{broken-json' },
+      encoding: 'utf8'
+    });
+    assert.equal(child.status, 0, child.stderr);
+
+    // Non-object networkProxy in modules.json is cleanly sanitized to defaults
+    fs.writeFileSync(path.join(dir, 'modules.json'), JSON.stringify({
+      schemaVersion: '0.8.3',
+      networkProxy: 'corrupted-string',
+      modules: { meter: { enabled: true }, chinese: { enabled: true, language: 'zh-CN' } }
+    }));
+    const checkSanitize = spawnSync(process.execPath, ['-e', `
+      const assert = require('node:assert/strict');
+      const { loadModulesConfig } = require(${JSON.stringify(path.resolve(__dirname, '../payload/dist/modules-config.js'))});
+      assert.deepEqual(loadModulesConfig().networkProxy, { enabled: false, url: '' });
+    `], { env: { ...process.env, AG_METER_STATE_DIR: dir }, encoding: 'utf8' });
+    assert.equal(checkSanitize.status, 0, checkSanitize.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('main network startup hook preserves strict mode, strips legacy hook, and fails open on require error', () => {
+  const { injectMainNetworkSource, cleanMainNetworkSource } = require('../payload/dist/modular-installer');
+  const original = '"use strict";\nglobalThis.ran = true;\n';
+  const injected = injectMainNetworkSource(original, './hakimi-network');
+  assert.ok(injected.startsWith('"use strict";\n'));
+  assert.equal(cleanMainNetworkSource(injected), original);
+  assert.equal(injectMainNetworkSource(injected, './hakimi-network'), injected);
+
+  // Legacy untagged hook from earlier builds is stripped without duplicating
+  const legacy = '"use strict";\nrequire("./hakimi-network").initializeNetwork();\n' + original;
+  assert.equal(cleanMainNetworkSource(legacy), original);
+  assert.equal(injectMainNetworkSource(legacy, './hakimi-network'), injected);
+
+  // Startup continues even if hakimi-network throws
+  const ctx = {
+    console: { warn() {} },
+    require() { throw new Error('missing-module'); }
+  };
+  vm.runInNewContext(injected, ctx);
+  assert.equal(ctx.ran, true);
+});
+
+test('settings card degrades gracefully when host bridge lacks networkSettings API', async () => {
+  const elements = Object.fromEntries([
+    'network-settings-card', 'network-enabled', 'network-address', 'network-settings-badge',
+    'network-save', 'network-restart', 'network-result'
+  ].map(id => [id, {
+    value: '', dataset: {}, hidden: false, disabled: true, attrs: { 'aria-checked': 'false' }, listeners: {},
+    getAttribute(key) { return this.attrs[key]; },
+    setAttribute(key, value) { this.attrs[key] = value; },
+    addEventListener(type, callback) { this.listeners[type] = callback; }
+  }]));
+  const context = {
+    el: id => elements[id], getRemoteSshMeta: () => false, t: key => key,
+    invokeRestartHostApi: async () => ({ ok: true }),
+    window: { contextMeterAPI: {} }
+  };
+  const source = fs.readFileSync(path.join(__dirname, '../src/renderer/settings-panel.js'), 'utf8').split('  // -------------------------------------------------------------')[0];
+  assert.doesNotThrow(() => vm.runInNewContext(source, context));
+  await new Promise(setImmediate);
+  assert.equal(elements['network-settings-badge'].textContent, 'mod.readFail');
+  assert.equal(elements['network-result'].textContent, 'msg.noHostBridge');
 });

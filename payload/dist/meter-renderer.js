@@ -13626,6 +13626,7 @@
   const networkResult = el('network-result');
   let savedNetworkSettings = null;
   let networkSaving = false;
+  let networkRestarting = false;
 
   function renderNetworkSettings() {
     if (!networkCard) return;
@@ -13634,10 +13635,11 @@
     const enabled = networkEnabled.getAttribute('aria-checked') === 'true';
     const dirty = enabled !== savedNetworkSettings.enabled || networkAddress.value.trim() !== savedNetworkSettings.url;
     const pending = savedNetworkSettings.restartRequired;
-    networkEnabled.disabled = networkSaving;
-    networkAddress.disabled = networkSaving || !enabled;
-    networkSave.disabled = networkSaving || !dirty;
+    networkEnabled.disabled = networkSaving || networkRestarting;
+    networkAddress.disabled = networkSaving || networkRestarting || !enabled;
+    networkSave.disabled = networkSaving || networkRestarting || !dirty;
     networkRestart.hidden = dirty || !pending;
+    networkRestart.disabled = networkSaving || networkRestarting || dirty || !pending;
     let status = savedNetworkSettings.enabled ? 'on' : 'off';
     if (pending) status = 'pending';
     if (dirty) status = 'unsaved';
@@ -13652,9 +13654,15 @@
 
   async function refreshNetworkSettings() {
     if (!networkCard || getRemoteSshMeta()) return;
+    const apiFn = typeof window !== 'undefined' ? window.contextMeterAPI?.networkSettings : null;
+    if (typeof apiFn !== 'function') {
+      if (networkBadge) networkBadge.textContent = t('mod.readFail');
+      showNetworkResult(t('msg.noHostBridge'));
+      return;
+    }
     try {
-      const res = await window.contextMeterAPI.networkSettings();
-      if (!res.ok) throw new Error(res.error);
+      const res = await apiFn();
+      if (!res?.ok) throw new Error(res?.error || t('mod.readFail'));
       savedNetworkSettings = res.data;
       networkEnabled.setAttribute('aria-checked', String(res.data.enabled));
       networkEnabled.dataset.checked = String(res.data.enabled);
@@ -13662,7 +13670,7 @@
       renderNetworkSettings();
     } catch (error) {
       networkBadge.textContent = t('mod.readFail');
-      showNetworkResult(error.message);
+      showNetworkResult(error?.message || t('mod.readFail'));
     }
   }
 
@@ -13674,27 +13682,45 @@
   });
   networkAddress?.addEventListener('input', renderNetworkSettings);
   networkSave?.addEventListener('click', async () => {
+    const apiFn = typeof window !== 'undefined' ? window.contextMeterAPI?.networkSettings : null;
+    if (typeof apiFn !== 'function') {
+      showNetworkResult(t('msg.noHostBridge'));
+      return;
+    }
     networkSaving = true;
     renderNetworkSettings();
     try {
-      const res = await window.contextMeterAPI.networkSettings({
+      const res = await apiFn({
         enabled: networkEnabled.getAttribute('aria-checked') === 'true',
         url: networkAddress.value
       });
-      if (!res.ok) throw new Error(res.error);
+      if (!res?.ok) throw new Error(res?.error || t('msg.saveFail'));
       savedNetworkSettings = res.data;
       networkAddress.value = res.data.url;
       showNetworkResult(t(res.data.restartRequired ? 'network.savedPending' : 'network.saved'));
     } catch (error) {
-      showNetworkResult(error.message);
+      showNetworkResult(error?.message || t('msg.saveFail'));
     } finally {
       networkSaving = false;
       renderNetworkSettings();
     }
   });
   networkRestart?.addEventListener('click', async () => {
-    const res = await invokeRestartHostApi();
-    if (!res.ok || res.supported === false) showNetworkResult(res.error || t('msg.noHostBridge'));
+    if (networkRestarting) return;
+    networkRestarting = true;
+    renderNetworkSettings();
+    try {
+      const res = await invokeRestartHostApi();
+      if (!res?.ok || res.supported === false) {
+        networkRestarting = false;
+        renderNetworkSettings();
+        showNetworkResult(res?.error || t('msg.noHostBridge'));
+      }
+    } catch (error) {
+      networkRestarting = false;
+      renderNetworkSettings();
+      showNetworkResult(error?.message || t('msg.noHostBridge'));
+    }
   });
   renderNetworkSettings();
   void refreshNetworkSettings();

@@ -834,9 +834,6 @@ exports.installContextMeter = function (win) {
 
   if (!boundWindows.has(win)) {
     boundWindows.add(win);
-    if (!getRemoteBackendForWindow(win) && win.webContents?.session) {
-      void require('./hakimi-network').configureProxySession(win.webContents.session);
-    }
     if (process.platform === 'win32') {
       try {
         if (typeof win.setMenuBarVisibility === 'function') win.setMenuBarVisibility(false);
@@ -918,6 +915,9 @@ exports.installContextMeter = function (win) {
   const bindToWc = (wc) => {
     if (!wc || boundWebContents.has(wc)) return;
     boundWebContents.add(wc);
+    if (!getRemoteBackendForWindow(win) && wc.session) {
+      Promise.resolve(require('./hakimi-network').configureProxySession(wc.session)).catch(() => {});
+    }
     wc.on('did-finish-load', () => {
       void ensureMeterInjected(win, { force: true });
     });

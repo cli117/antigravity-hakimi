@@ -17,6 +17,8 @@ const TAGS = {
   SSH_MANAGER_END: '// --- Antigravity Hakimi SSH Manager Injection End ---',
   UPDATER_WRAPPER_START: '// --- Antigravity Hakimi Updater Wrapper Start ---',
   UPDATER_WRAPPER_END: '// --- Antigravity Hakimi Updater Wrapper End ---',
+  NETWORK_INIT_START: '// --- Antigravity Hakimi Network Init Injection Start ---',
+  NETWORK_INIT_END: '// --- Antigravity Hakimi Network Init Injection End ---',
 };
 
 function validateSyntax(code, filename = 'script.js') {
@@ -348,6 +350,41 @@ function isUpdaterWrappedSource(source) {
   return source.includes(TAGS.UPDATER_WRAPPER_START) && source.includes(TAGS.UPDATER_WRAPPER_END);
 }
 
+function cleanMainNetworkSource(source) {
+  if (!source || typeof source !== 'string') return '';
+  let code = source;
+  const blockRe = new RegExp(
+    `${TAGS.NETWORK_INIT_START}[\\s\\S]*?${TAGS.NETWORK_INIT_END}\\r?\\n?`,
+    'g'
+  );
+  code = code.replace(blockRe, '');
+  // Strip legacy untagged startup hook prepended by earlier builds
+  code = code.replace(
+    /^"use strict";\r?\nrequire\(["'][^"']*hakimi-network["']\)\.initializeNetwork\(\);\r?\n/,
+    ''
+  );
+  return code;
+}
+
+function injectMainNetworkSource(source, networkModule = './hakimi-network') {
+  const code = cleanMainNetworkSource(source);
+  const hookBlock =
+    `${TAGS.NETWORK_INIT_START}\n` +
+    `try { require(${JSON.stringify(networkModule)}).initializeNetwork(); } catch (e) { try { console.warn("[HakimiNetwork] init failed:", e && e.message || e); } catch {} }\n` +
+    `${TAGS.NETWORK_INIT_END}\n`;
+  const strictPrefixRe = /^((?:#![^\r\n]*\r?\n)?(?:\s*["']use strict["'];?\r?\n))/;
+  const match = code.match(strictPrefixRe);
+  if (match) {
+    return match[1] + hookBlock + code.slice(match[1].length);
+  }
+  const shebangRe = /^(#![^\r\n]*\r?\n)/;
+  const shebangMatch = code.match(shebangRe);
+  if (shebangMatch) {
+    return shebangMatch[1] + hookBlock + code.slice(shebangMatch[1].length);
+  }
+  return hookBlock + code;
+}
+
 module.exports = {
   TAGS,
   WINDOW_LOAD_ANCHOR_RE,
@@ -360,6 +397,8 @@ module.exports = {
   generateChinesePreloadCode,
   generateUpdaterWrapperSource,
   isUpdaterWrappedSource,
+  cleanMainNetworkSource,
+  injectMainNetworkSource,
   cleanUtilsSource,
   cleanPreloadSource,
   cleanSshBootstrapSource,

@@ -26,6 +26,8 @@ const {
   generateChinesePreloadCode,
   generateUpdaterWrapperSource,
   isUpdaterWrappedSource,
+  cleanMainNetworkSource,
+  injectMainNetworkSource,
   cleanUtilsSource,
   cleanPreloadSource,
   cleanSshBootstrapSource,
@@ -181,13 +183,27 @@ function packHakimiAsar(rawOpts = {}) {
 
     // Run before the official entry loads any code that can spawn language_server.
     const pkg = JSON.parse(fs.readFileSync(path.join(workDir, 'package.json'), 'utf8'));
-    const mainPath = path.join(workDir, pkg.main);
-    const networkModule = './' + path.relative(path.dirname(mainPath), path.join(workDir, 'dist', 'hakimi-network')).split(path.sep).join('/');
-    const startupHook = `"use strict";\nrequire(${JSON.stringify(networkModule)}).initializeNetwork();\n`;
-    const mainSource = fs.readFileSync(mainPath, 'utf8');
-    if (!mainSource.startsWith(startupHook)) {
-      fs.writeFileSync(mainPath, startupHook + mainSource);
+    if (!pkg || typeof pkg.main !== 'string' || !pkg.main.trim()) {
+      throw new Error('Extracted ASAR package.json missing main entrypoint');
     }
+    const mainPath = path.join(workDir, pkg.main);
+    if (!fs.existsSync(mainPath)) {
+      throw new Error(`Extracted ASAR missing main entrypoint: ${pkg.main}`);
+    }
+    const relNetworkModule = path
+      .relative(path.dirname(mainPath), path.join(workDir, 'dist', 'hakimi-network'))
+      .split(path.sep)
+      .join('/');
+    const networkModule = relNetworkModule.startsWith('.') ? relNetworkModule : `./${relNetworkModule}`;
+    const rawMain = fs.readFileSync(mainPath, 'utf8');
+    const injectedMain = injectMainNetworkSource(rawMain, networkModule);
+    if (!validateSyntax(injectedMain, pkg.main)) {
+      throw new Error(`Syntax validation failed for injected ${pkg.main}`);
+    }
+    if (!validateSyntax(cleanMainNetworkSource(injectedMain), `${pkg.main} (cleaned)`)) {
+      throw new Error(`Syntax validation failed for round-trip cleaned ${pkg.main}`);
+    }
+    fs.writeFileSync(mainPath, injectedMain, 'utf8');
 
     // 1. Clean & inject dist/utils.js
     const utilsPath = path.join(workDir, 'dist', 'utils.js');

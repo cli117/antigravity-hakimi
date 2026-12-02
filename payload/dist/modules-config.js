@@ -36,6 +36,16 @@ function getModulesConfigPath() {
   return path.join(getStateDir(), 'modules.json');
 }
 
+function normalizeStoredNetworkProxy(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_CONFIG.networkProxy };
+  }
+  return {
+    enabled: raw.enabled === true,
+    url: typeof raw.url === 'string' ? raw.url.trim() : '',
+  };
+}
+
 function loadModulesConfig() {
   const cfgPath = getModulesConfigPath();
   const current = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
@@ -44,7 +54,7 @@ function loadModulesConfig() {
     try {
       const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
       if (parsed && parsed.modules) {
-        current.networkProxy = { ...DEFAULT_CONFIG.networkProxy, ...parsed.networkProxy };
+        current.networkProxy = normalizeStoredNetworkProxy(parsed.networkProxy);
         current.modules.meter = Object.assign(
           {},
           DEFAULT_CONFIG.modules.meter,
@@ -72,7 +82,7 @@ function saveModulesConfig(cfg) {
   fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
   const sanitized = {
     schemaVersion: SCHEMA_VERSION,
-    networkProxy: cfg.networkProxy || DEFAULT_CONFIG.networkProxy,
+    networkProxy: normalizeStoredNetworkProxy(cfg?.networkProxy),
     modules: {
       meter: {
         enabled: cfg?.modules?.meter?.enabled !== false,
