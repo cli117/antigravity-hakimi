@@ -111,9 +111,10 @@
     </div>
 
     <div id="view-context">
-      <!-- 顶部 3 分页标签栏 -->
+      <!-- 顶部 4 分页标签栏 -->
       <div id="ctx-tabs-bar" class="ctx-tabs-bar" role="tablist" aria-label="上下文面板分页" data-i18n-aria="tabs.aria">
         <button id="tab-ctx-session" class="ctx-tab-btn active" type="button" role="tab" aria-selected="true" data-ctx-tab="session" data-i18n="tab.session">当前会话</button>
+        <button id="tab-ctx-evolution" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="evolution" data-i18n="tab.evolution">构成演进</button>
         <button id="tab-ctx-speed" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="speed" data-i18n="tab.speed">速度对比</button>
         <button id="tab-ctx-settings" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="settings" data-i18n="tab.settings">配置</button>
       </div>
@@ -122,7 +123,7 @@
       <div id="pane-ctx-session" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-session">
         <!-- 卡片 1: 核心用量速览 -->
         <div id="key-summary">
-          <div class="key-header"><span class="key-title" data-i18n="session.keySummary.title">⭐ 核心用量速览</span><span id="key-badge" class="key-pill pill-muted" data-i18n="session.badge.reading">读取中</span></div>
+          <div class="key-header"><span class="key-title" data-i18n="session.keySummary.title">⭐ 核心用量速览</span><div style="display:flex;align-items:center;gap:6px;"><button id="btn-open-evolution-from-session" class="ctx-mini-link-btn" type="button" data-i18n="evo.jumpLink">构成演进 →</button><span id="key-badge" class="key-pill pill-muted" data-i18n="session.badge.reading">读取中</span></div></div>
           <div class="key-bar-track"><div id="key-bar-fill" class="key-bar-fill"></div></div>
           <div class="key-stats"><div class="key-stat"><div class="key-stat-label" data-i18n="session.stat.used">当前已用</div><div id="key-used" class="key-stat-val">—</div></div><div class="key-stat"><div class="key-stat-label" data-i18n="session.stat.limit">预算上限</div><div id="key-limit" class="key-stat-val">—</div></div><div class="key-stat"><div class="key-stat-label" data-i18n="session.stat.remaining">剩余可用</div><div id="key-remaining" class="key-stat-val">—</div></div></div>
           <div id="key-takeaway" class="key-takeaway" data-i18n="session.keyTakeaway.loading">正在计算核心指标…</div>
@@ -180,6 +181,106 @@
             </div>
           </div>
           <div id="cache-takeaway" class="key-takeaway" data-i18n="session.cache.wait">等待请求返回输入与缓存复用统计…</div>
+        </div>
+      </div>
+
+      <!-- 分页 2: 上下文构成演进 (#pane-ctx-evolution) -->
+      <div id="pane-ctx-evolution" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-evolution" hidden>
+        <div id="evo-status-banner" class="ce-status-banner" hidden role="status"></div>
+
+        <!-- 顶栏遥测 KPI 速览条 -->
+        <div class="ce-kpi-strip">
+          <div class="ce-kpi-card">
+            <div class="ce-kpi-lbl" data-i18n="evo.kpi.used">当前窗口</div>
+            <div id="evo-kpi-used" class="ce-kpi-val">—</div>
+          </div>
+          <div class="ce-kpi-card">
+            <div class="ce-kpi-lbl" data-i18n="evo.kpi.turns">调用轮次 · 峰值</div>
+            <div id="evo-kpi-turns" class="ce-kpi-val">0</div>
+          </div>
+          <div class="ce-kpi-card">
+            <div class="ce-kpi-lbl" data-i18n="evo.kpi.cache">会话缓存命中</div>
+            <div id="evo-kpi-cache" class="ce-kpi-val">—</div>
+          </div>
+          <div class="ce-kpi-card">
+            <div class="ce-kpi-lbl" data-i18n="evo.kpi.events">压缩与异常</div>
+            <div id="evo-kpi-events" class="ce-kpi-val">—</div>
+          </div>
+        </div>
+
+        <!-- 卡片 1: 当前窗口上下文构成树 (TokenBreakdown) -->
+        <div class="ce-card">
+          <div class="ce-card-hdr">
+            <div class="ce-card-title-wrap">
+              <span class="ce-card-title" data-i18n="evo.breakdown.title">🧩 上下文构成树</span>
+              <span id="evo-breakdown-meta" class="ce-card-meta"></span>
+            </div>
+            <button id="btn-evo-refresh" class="ce-btn-ghost" type="button" data-i18n="evo.refresh">刷新轨迹</button>
+          </div>
+          <div id="evo-breakdown-empty" class="ce-empty-note" data-i18n="evo.breakdown.empty">当前会话尚未返回上下文构成树（将在模型调用后自动捕获）。</div>
+          <div id="evo-breakdown-body" hidden>
+            <div id="evo-comp-bar" class="ce-comp-bar" role="img" aria-label="上下文分类占比条" data-i18n-aria="evo.breakdown.barAria"></div>
+            <div id="evo-comp-legend" class="ce-comp-legend"></div>
+            <div id="evo-cache-boundary-strip" class="ce-cache-boundary-strip" hidden></div>
+            <div id="evo-comp-tree" class="ce-comp-tree"></div>
+          </div>
+        </div>
+
+        <!-- 卡片 2: 逐轮上下文演进曲线 + 时间线清单 -->
+        <div class="ce-card">
+          <div class="ce-card-hdr">
+            <div class="ce-card-title-wrap">
+              <span class="ce-card-title" data-i18n="evo.timeline.title">📈 逐轮上下文演进</span>
+              <div class="ce-chart-legend">
+                <span class="ce-chart-leg-item"><span class="ce-dot" style="background:#10b981"></span><span data-i18n="evo.leg.cache">缓存复用</span></span>
+                <span class="ce-chart-leg-item"><span class="ce-dot" style="background:#6366f1"></span><span data-i18n="evo.leg.fresh">新增输入</span></span>
+                <span class="ce-chart-leg-item"><span class="ce-dot" style="background:#f59e0b"></span><span data-i18n="evo.leg.output">输出</span></span>
+                <span class="ce-chart-leg-item"><span class="ce-dot" style="background:#ec4899"></span><span data-i18n="evo.leg.compaction">压缩</span></span>
+              </div>
+            </div>
+          </div>
+          <div id="evo-chart-empty" class="ce-empty-note" data-i18n="evo.chart.empty">暂无逐轮上下文演进数据。</div>
+          <div id="evo-chart-wrap" class="ctx-svg-wrap ce-svg-wrap" style="position:relative;" hidden>
+            <svg id="evo-chart-svg" class="ce-evo-svg" role="img" aria-label="逐轮上下文构成演进柱状图" data-i18n-aria="evo.chart.aria"></svg>
+            <div id="evo-chart-tooltip" class="ctx-chart-tooltip" hidden></div>
+          </div>
+
+          <div class="ce-ledger-toolbar">
+            <div class="ctx-segmented" role="group" aria-label="演进轮次筛选" data-i18n-aria="evo.filter.aria">
+              <button id="evo-filter-all" class="ctx-seg-btn active" type="button" data-i18n="evo.filter.all">全部</button>
+              <button id="evo-filter-events" class="ctx-seg-btn" type="button" data-i18n="evo.filter.events">关键事件</button>
+            </div>
+            <button id="evo-sort-toggle" class="ce-btn-ghost" type="button" data-i18n="evo.sort.asc">正序 T1→Tn</button>
+          </div>
+          <div id="evo-turn-empty" class="ce-empty-note" hidden data-i18n="evo.turn.empty">当前会话尚无模型调用记录。</div>
+          <div id="evo-turn-list" class="ce-turn-list"></div>
+        </div>
+
+        <!-- 卡片 3: 按需深度消息与 Prompt 分段检查器 (includeMessages: true) -->
+        <div class="ce-card">
+          <div class="ce-card-hdr">
+            <div class="ce-card-title-wrap">
+              <span class="ce-card-title" data-i18n="evo.deep.title">🔍 本轮消息与 Prompt 明细</span>
+            </div>
+            <div class="ce-card-actions">
+              <button id="btn-evo-release-deep" class="ce-btn-ghost" type="button" hidden data-i18n="evo.deep.releaseBtn">收起释放</button>
+              <button id="btn-evo-load-deep" class="ce-btn-primary" type="button" data-i18n="evo.deep.loadBtn">加载本轮明细</button>
+            </div>
+          </div>
+          <div id="evo-deep-hint" class="ce-deep-hint" data-i18n="evo.deep.hint">按需单次拉取最新一轮完整送模消息、Prompt 分段与工具 Schema（不后台轮询、不落盘，关闭面板自动释放内存）。</div>
+          <div id="evo-deep-error" class="ce-status-banner is-error" hidden role="alert"></div>
+          <div id="evo-deep-body" hidden>
+            <div class="ce-deep-bar">
+              <span id="evo-deep-summary" class="ce-card-meta"></span>
+              <div class="ctx-segmented" role="group" aria-label="明细视图切换" data-i18n-aria="evo.deep.tabsAria">
+                <button id="evo-deep-tab-messages" class="ctx-seg-btn active" type="button" data-i18n="evo.deep.tab.messages">消息序列</button>
+                <button id="evo-deep-tab-top" class="ctx-seg-btn" type="button" data-i18n="evo.deep.tab.top">占用排行</button>
+                <button id="evo-deep-tab-sections" class="ctx-seg-btn" type="button" data-i18n="evo.deep.tab.sections">Prompt 分段</button>
+                <button id="evo-deep-tab-tools" class="ctx-seg-btn" type="button" data-i18n="evo.deep.tab.tools">工具 Schema</button>
+              </div>
+            </div>
+            <div id="evo-deep-content" class="ce-deep-content"></div>
+          </div>
         </div>
       </div>
 

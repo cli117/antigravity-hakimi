@@ -46,6 +46,7 @@ function buildRenderer() {
   const codeBlockRunner = readUtf8(path.join(SRC_DIR, 'code-block-runner.js'));
   const modelVisibility = readUtf8(path.join(SRC_DIR, 'model-visibility.js'));
   const conversationActions = readUtf8(path.join(SRC_DIR, 'conversation-actions.js'));
+  const contextInspector = readUtf8(path.join(SRC_DIR, 'context-inspector.js'));
   const speedPanel = readUtf8(path.join(SRC_DIR, 'speed-panel.js'));
   const settingsPanel = readUtf8(path.join(SRC_DIR, 'settings-panel.js'));
   const heatmap = readUtf8(path.join(SRC_DIR, 'heatmap.js'));
@@ -73,6 +74,7 @@ function buildRenderer() {
   main = replaceOnce(main, '  /* @INSERT_CODE_BLOCK_RUNNER_MODULE */', codeBlockRunner, 'code-block-runner');
   main = replaceOnce(main, '  /* @INSERT_MODEL_VISIBILITY_MODULE */', modelVisibility, 'model-visibility');
   main = replaceOnce(main, '  /* @INSERT_CONVERSATION_ACTIONS_MODULE */', conversationActions, 'conversation-actions');
+  main = replaceOnce(main, '  /* @INSERT_CONTEXT_INSPECTOR_MODULE */', contextInspector, 'context-inspector');
   main = replaceOnce(main, '  /* @INSERT_SPEED_PANEL_MODULE */', speedPanel, 'speed-panel');
   main = replaceOnce(main, '  /* @INSERT_SETTINGS_PANEL_MODULE */', settingsPanel, 'settings-panel');
   main = replaceOnce(main, '  /* @INSERT_HEATMAP_MODULE */', heatmap, 'heatmap');

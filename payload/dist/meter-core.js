@@ -1631,6 +1631,612 @@
     }
   }
 
+  // =========================================================================
+  // 上下文构成树、逐轮演进时间线与按需消息明细解析（纯 Token 维度）
+  // =========================================================================
+  const TOKEN_TYPE_BY_NUM = {
+    0: 'other',
+    1: 'system_prompt',
+    2: 'tools',
+    3: 'rules',
+    4: 'mcp_tools',
+    5: 'skills',
+    6: 'subagents',
+    7: 'chat_messages',
+    8: 'workflows',
+    9: 'plugins',
+    10: 'flows'
+  };
+
+  function normalizeTokenType(raw) {
+    if (typeof raw === 'number' && Object.prototype.hasOwnProperty.call(TOKEN_TYPE_BY_NUM, raw)) {
+      return TOKEN_TYPE_BY_NUM[raw];
+    }
+    if (raw == null || raw === '') return 'other';
+    if (/^\d+$/.test(String(raw).trim())) {
+      const n = Number(raw);
+      return TOKEN_TYPE_BY_NUM[n] || 'other';
+    }
+    const s = String(raw).trim().toUpperCase().replace(/^TOKEN_TYPE_/, '');
+    if (s === 'SYSTEM_PROMPT') return 'system_prompt';
+    if (s === 'TOOLS') return 'tools';
+    if (s === 'RULES') return 'rules';
+    if (s === 'MCP_TOOLS') return 'mcp_tools';
+    if (s === 'SKILLS') return 'skills';
+    if (s === 'SUBAGENTS') return 'subagents';
+    if (s === 'CHAT_MESSAGES') return 'chat_messages';
+    if (s === 'WORKFLOWS') return 'workflows';
+    if (s === 'PLUGINS') return 'plugins';
+    if (s === 'FLOWS') return 'flows';
+    return 'other';
+  }
+
+  function normalizeTokenSource(raw) {
+    if (raw === 1 || raw === '1') return 'system';
+    if (raw === 2 || raw === '2') return 'user';
+    const s = String(raw || '').trim().toUpperCase().replace(/^TOKEN_SOURCE_/, '');
+    if (s === 'SYSTEM') return 'system';
+    if (s === 'USER') return 'user';
+    return 'unknown';
+  }
+
+  function normalizeTruncationReason(raw) {
+    if (raw === 1 || raw === '1') return 'prompt_cache_ttl_expired';
+    if (raw === 2 || raw === '2') return 'max_token_limit';
+    const s = String(raw || '').trim().toUpperCase().replace(/^TRUNCATION_REASON_/, '');
+    if (s === 'PROMPT_CACHE_TTL_EXPIRED') return 'prompt_cache_ttl_expired';
+    if (s === 'MAX_TOKEN_LIMIT') return 'max_token_limit';
+    return 'none';
+  }
+
+  function normalizeChatMessageSource(raw) {
+    if (raw == null || raw === '') return 'other';
+    const s = String(raw).trim().toUpperCase().replace(/^CHAT_MESSAGE_SOURCE_/, '');
+    if (s === '1' || s === 'USER') return 'user';
+    if (s === '2' || s === 'SYSTEM' || s === 'ASSISTANT' || s === 'MODEL' || s === 'BOT') return 'assistant';
+    if (s === 'SYSTEM_PROMPT') return 'system';
+    if (s === 'DEVELOPER') return 'developer';
+    if (s === 'CONTEXT') return 'context';
+    if (s === 'TOOL' || s === 'TOOL_RESULT' || s === 'FUNCTION') return 'tool';
+    if (s.includes('USER')) return 'user';
+    if (s.includes('TOOL') || s.includes('FUNC')) return 'tool';
+    if (s.includes('SYSTEM_PROMPT') || s.includes('DEVELOPER')) return 'system';
+    if (s.includes('CONTEXT')) return 'context';
+    if (s.includes('MODEL') || s.includes('ASSISTANT') || s.includes('SYSTEM')) return 'assistant';
+    return 'other';
+  }
+
+  function normalizeTokenGroupTree(rawGroups, totalTokens, depth = 0) {
+    if (!Array.isArray(rawGroups) || !rawGroups.length || depth > 5) return [];
+    const out = [];
+    for (let i = 0; i < rawGroups.length; i++) {
+      const g = rawGroups[i];
+      if (!g || typeof g !== 'object') continue;
+      const rawChildren = Array.isArray(g.children) ? g.children : [];
+      const children = normalizeTokenGroupTree(rawChildren, totalTokens, depth + 1);
+      const explicitTokens = number(g.numTokens ?? g.num_tokens ?? g.tokens);
+      const childSum = children.reduce((acc, c) => acc + c.numTokens, 0);
+      const numTokens = explicitTokens != null ? explicitTokens : childSum;
+      if (numTokens <= 0 && children.length === 0) continue;
+      const type = depth === 0 ? normalizeTokenType(g.type) : null;
+      const source = depth === 0 ? normalizeTokenSource(g.source) : null;
+      const name = String(g.name || (type ? type.replace(/_/g, ' ') : 'Unknown')).trim();
+      const key = depth === 0 ? `${type || 'other'}::${name.toLowerCase()}` : name.toLowerCase();
+      out.push({
+        key,
+        name,
+        type,
+        source,
+        numTokens,
+        pct: totalTokens > 0 ? Number(((numTokens / totalTokens) * 100).toFixed(1)) : 0,
+        children
+      });
+    }
+    out.sort((a, b) => b.numTokens - a.numTokens);
+    return out;
+  }
+
+  function parseTokenBreakdown(input) {
+    if (!input || typeof input !== 'object') return null;
+    const rawBreakdown =
+      input.tokenBreakdown ||
+      input.token_breakdown ||
+      input.contextWindowMetadata?.tokenBreakdown ||
+      input.contextWindowMetadata?.token_breakdown ||
+      input.chatStartMetadata?.contextWindowMetadata?.tokenBreakdown ||
+      input.chatStartMetadata?.contextWindowMetadata?.token_breakdown ||
+      input.chatModel?.chatStartMetadata?.contextWindowMetadata?.tokenBreakdown ||
+      input.chatModel?.chatStartMetadata?.contextWindowMetadata?.token_breakdown ||
+      (Array.isArray(input.groups) ? input : null);
+    if (!rawBreakdown || typeof rawBreakdown !== 'object') return null;
+    const rawGroups = Array.isArray(rawBreakdown.groups) ? rawBreakdown.groups : [];
+    if (!rawGroups.length) return null;
+
+    const explicitTotal = number(rawBreakdown.totalTokens ?? rawBreakdown.total_tokens);
+    const provisionalGroups = normalizeTokenGroupTree(rawGroups, explicitTotal || 1, 0);
+    if (!provisionalGroups.length) return null;
+    const sumGroups = provisionalGroups.reduce((acc, g) => acc + g.numTokens, 0);
+    const totalTokens = explicitTotal && explicitTotal > 0 ? explicitTotal : sumGroups;
+    if (totalTokens <= 0) return null;
+
+    const groups = normalizeTokenGroupTree(rawGroups, totalTokens, 0);
+    const byType = Object.create(null);
+    let systemSourceTokens = 0;
+    let userSourceTokens = 0;
+    for (const g of groups) {
+      const tk = g.type || 'other';
+      byType[tk] = (byType[tk] || 0) + g.numTokens;
+      if (g.source === 'system') systemSourceTokens += g.numTokens;
+      else if (g.source === 'user') userSourceTokens += g.numTokens;
+    }
+
+    return {
+      totalTokens,
+      sumGroups,
+      systemSourceTokens,
+      userSourceTokens,
+      byType,
+      groups
+    };
+  }
+
+  function diffTokenBreakdowns(prevBreakdown, currBreakdown) {
+    if (!prevBreakdown || !currBreakdown) return null;
+    const prevGroups = Array.isArray(prevBreakdown.groups) ? prevBreakdown.groups : [];
+    const currGroups = Array.isArray(currBreakdown.groups) ? currBreakdown.groups : [];
+    const prevMap = new Map(prevGroups.map(g => [g.key, g]));
+    const currMap = new Map(currGroups.map(g => [g.key, g]));
+    const allKeys = new Set([...prevMap.keys(), ...currMap.keys()]);
+
+    const groups = [];
+    for (const key of allKeys) {
+      const p = prevMap.get(key);
+      const c = currMap.get(key);
+      const prevTokens = p ? p.numTokens : 0;
+      const currTokens = c ? c.numTokens : 0;
+      const delta = currTokens - prevTokens;
+
+      const pChildMap = new Map((p?.children || []).map(ch => [ch.key, ch]));
+      const cChildMap = new Map((c?.children || []).map(ch => [ch.key, ch]));
+      const allChildKeys = new Set([...pChildMap.keys(), ...cChildMap.keys()]);
+      const childrenDiff = [];
+      for (const ck of allChildKeys) {
+        const pc = pChildMap.get(ck);
+        const cc = cChildMap.get(ck);
+        const cDelta = (cc?.numTokens || 0) - (pc?.numTokens || 0);
+        if (cDelta !== 0) {
+          childrenDiff.push({
+            key: ck,
+            name: cc?.name || pc?.name || ck,
+            prevTokens: pc?.numTokens || 0,
+            currTokens: cc?.numTokens || 0,
+            delta: cDelta
+          });
+        }
+      }
+      childrenDiff.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+      if (delta !== 0 || childrenDiff.length > 0) {
+        groups.push({
+          key,
+          type: c?.type || p?.type || 'other',
+          name: c?.name || p?.name || key,
+          prevTokens,
+          currTokens,
+          delta,
+          childrenDiff
+        });
+      }
+    }
+    groups.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+    return {
+      totalDelta: (currBreakdown.totalTokens || 0) - (prevBreakdown.totalTokens || 0),
+      prevTotal: prevBreakdown.totalTokens || 0,
+      currTotal: currBreakdown.totalTokens || 0,
+      groups
+    };
+  }
+
+  function buildContextEvolutionTimeline(rows, options = {}) {
+    const list = Array.isArray(rows) ? rows : [];
+    const cascadeModelConfigs = Array.isArray(options.cascadeModelConfigs) ? options.cascadeModelConfigs : [];
+    const snapshots = options.breakdownSnapshots instanceof Map ? options.breakdownSnapshots : null;
+    const turns = [];
+    let prevValid = null;
+    let peakContextTokens = 0;
+    let peakTurnIndex = 0;
+    let compactionCount = 0;
+    let truncationCount = 0;
+    let spikeCount = 0;
+    let cacheDropCount = 0;
+    let totalUncachedInput = 0;
+    let totalCacheRead = 0;
+    let totalOutput = 0;
+    let totalThinking = 0;
+    let latestBreakdown = null;
+    let latestBreakdownTurn = 0;
+
+    for (let i = 0; i < list.length; i++) {
+      const row = list[i];
+      const cm = row?.chatModel;
+      if (!cm || typeof cm !== 'object') continue;
+
+      const turnIndex = turns.length + 1;
+      const sum = summarize(row, {
+        cascadeModelConfigs,
+        turnCount: turnIndex,
+        previousValidContext: prevValid
+      });
+      if (!sum) continue;
+
+      const csm = cm.chatStartMetadata || cm.chat_start_metadata || {};
+      const cwm = csm.contextWindowMetadata || csm.context_window_metadata || {};
+      const usage = (cm.retryInfos || []).at(-1)?.usage || cm.usage || {};
+      const uncachedInput = number(usage.inputTokens ?? usage.input_tokens) ?? 0;
+      const cacheRead = number(usage.cacheReadTokens ?? usage.cache_read_tokens) ?? 0;
+      const output = number(usage.outputTokens ?? usage.output_tokens) ?? 0;
+      const thinking = number(usage.thinkingOutputTokens ?? usage.thinking_output_tokens) ?? 0;
+      const responseTokens = number(usage.responseOutputTokens ?? usage.response_output_tokens) ?? Math.max(0, output - thinking);
+      const totalInput = uncachedInput + cacheRead;
+      const estimatedUsed = number(cwm.estimatedTokensUsed ?? cwm.estimated_tokens_used);
+      const maxContextTokens = number(cwm.maxContextTokens ?? cwm.max_context_tokens) || sum.budget || null;
+      const totalContext = totalInput > 0 ? (totalInput + output) : (estimatedUsed || sum.used || 0);
+      const percent = maxContextTokens && maxContextTokens > 0 && totalContext > 0
+        ? Number(((totalContext / maxContextTokens) * 100).toFixed(1))
+        : null;
+
+      const stepIndices = Array.isArray(row.stepIndices || row.step_indices)
+        ? (row.stepIndices || row.step_indices).map(Number).filter(Number.isFinite)
+        : [];
+      const minStep = stepIndices.length ? Math.min(...stepIndices) : null;
+      const maxStep = stepIndices.length ? Math.max(...stepIndices) : null;
+      const startStepIndex = number(csm.startStepIndex ?? csm.start_step_index);
+      const checkpointIndexRaw = csm.checkpointIndex ?? csm.checkpoint_index;
+      const checkpointIndex = (checkpointIndexRaw !== undefined && checkpointIndexRaw !== null && Number.isFinite(Number(checkpointIndexRaw)))
+        ? Number(checkpointIndexRaw)
+        : null;
+      const coveredRaw = csm.stepsCoveredByCheckpoint || csm.steps_covered_by_checkpoint;
+      const stepsCoveredCount = Array.isArray(coveredRaw) ? coveredRaw.length : 0;
+      const latestStableMessageIndex = (csm.latestStableMessageIndex ?? csm.latest_stable_message_index) != null
+        ? Number(csm.latestStableMessageIndex ?? csm.latest_stable_message_index)
+        : null;
+      const lastCacheIndex = number(cm.lastCacheIndex ?? cm.last_cache_index);
+      const rawBreakpoints = Array.isArray(csm.cacheBreakpoints || csm.cache_breakpoints)
+        ? (csm.cacheBreakpoints || csm.cache_breakpoints)
+        : [];
+      const cacheBreakpointIndices = rawBreakpoints
+        .map(bp => number(bp?.index))
+        .filter(v => v != null);
+      const hasSystemPromptCache = Boolean(csm.systemPromptCache || csm.system_prompt_cache);
+      const truncationReason = normalizeTruncationReason(cwm.truncationReason ?? cwm.truncation_reason);
+      const createdAt = csm.createdAt || csm.created_at || row.createdAt || row.created_at || null;
+      const callId = String(usage.responseId || usage.messageId || row.callId || row.executionId || `idx-${i}`);
+
+      const cacheMetrics = totalInput > 0 ? computeCacheMetrics(uncachedInput, cacheRead, { turnCount: turnIndex }) : null;
+      const prevTurn = turns.length ? turns[turns.length - 1] : null;
+      const deltaContext = prevTurn ? (totalContext - prevTurn.totalContext) : totalContext;
+      const deltaInput = prevTurn && prevTurn.totalInput > 0 && totalInput > 0 ? (totalInput - prevTurn.totalInput) : null;
+
+      // Compaction / Checkpoint 检测：checkpointIndex 变化、覆盖步骤增长或起始步前移且上下文明显收缩
+      const prevCp = prevTurn?.checkpointIndex ?? null;
+      const prevStart = prevTurn?.startStepIndex ?? null;
+      const isCompaction = Boolean(
+        prevTurn && (
+          (checkpointIndex != null && checkpointIndex > 0 && (prevCp == null || checkpointIndex > prevCp)) ||
+          (stepsCoveredCount > 0 && stepsCoveredCount > (prevTurn.stepsCoveredCount || 0)) ||
+          (startStepIndex != null && prevStart != null && startStepIndex > prevStart && deltaInput != null && deltaInput < -2000)
+        )
+      );
+      const isTruncation = truncationReason !== 'none';
+      const spikeFloor = options.spikeThresholdTokens || Math.max(12000, maxContextTokens ? Math.round(maxContextTokens * 0.08) : 12000);
+      const isSpike = Boolean(
+        prevTurn && !isCompaction && (
+          (deltaInput != null && deltaInput >= spikeFloor) ||
+          (uncachedInput >= Math.max(20000, spikeFloor) && (cacheMetrics?.hitRate ?? 100) < 50)
+        )
+      );
+      const isCacheDrop = Boolean(
+        prevTurn &&
+        prevTurn.cacheHitRate != null &&
+        cacheMetrics?.hitRate != null &&
+        prevTurn.cacheHitRate >= 50 &&
+        (prevTurn.cacheHitRate - cacheMetrics.hitRate) >= 25 &&
+        uncachedInput >= 10000
+      );
+      const isColdStart = Boolean(cacheMetrics && cacheMetrics.level === 'cold' && turnIndex === 1);
+
+      if (isCompaction) compactionCount++;
+      if (isTruncation) truncationCount++;
+      if (isSpike) spikeCount++;
+      if (isCacheDrop) cacheDropCount++;
+      if (totalContext > peakContextTokens) {
+        peakContextTokens = totalContext;
+        peakTurnIndex = turnIndex;
+      }
+
+      if (totalInput > 0) {
+        totalUncachedInput += uncachedInput;
+        totalCacheRead += cacheRead;
+      }
+      totalOutput += output;
+      totalThinking += thinking;
+
+      const parsedBd = parseTokenBreakdown(row) || snapshots?.get(callId) || snapshots?.get(i) || null;
+      if (parsedBd) {
+        latestBreakdown = parsedBd;
+        latestBreakdownTurn = turnIndex;
+      }
+      const breakdownDiff = (parsedBd && prevTurn?.tokenBreakdown)
+        ? diffTokenBreakdowns(prevTurn.tokenBreakdown, parsedBd)
+        : null;
+
+      const events = [];
+      if (isCompaction) events.push('compaction');
+      if (isTruncation) events.push(truncationReason === 'prompt_cache_ttl_expired' ? 'truncation_ttl' : 'truncation_limit');
+      if (isSpike) events.push('spike');
+      if (isCacheDrop) events.push('cache_drop');
+      if (isColdStart) events.push('cold_start');
+      if (sum.error) events.push('error');
+
+      turns.push({
+        index: i,
+        turnIndex,
+        callId,
+        model: sum.model || '',
+        modelId: sum.modelId || null,
+        createdAt,
+        stepIndices,
+        minStep,
+        maxStep,
+        startStepIndex,
+        checkpointIndex,
+        stepsCoveredCount,
+        latestStableMessageIndex,
+        lastCacheIndex,
+        cacheBreakpointIndices,
+        hasSystemPromptCache,
+        truncationReason,
+        uncachedInput,
+        cacheRead,
+        totalInput,
+        output,
+        thinking,
+        responseTokens,
+        estimatedUsed,
+        totalContext,
+        maxContextTokens,
+        percent,
+        deltaContext,
+        deltaInput,
+        cacheHitRate: cacheMetrics ? cacheMetrics.hitRate : null,
+        cacheLevel: cacheMetrics ? cacheMetrics.level : null,
+        speed: sum.speed,
+        status: sum.status,
+        error: sum.error || '',
+        errorClassification: sum.errorClassification || null,
+        events,
+        isCompaction,
+        isTruncation,
+        isSpike,
+        isCacheDrop,
+        isColdStart,
+        tokenBreakdown: parsedBd,
+        breakdownDiff
+      });
+
+      if (sum.actual != null || sum.estimate != null) {
+        prevValid = sum;
+      }
+    }
+
+    const latestTurn = turns.length ? turns[turns.length - 1] : null;
+    const totalAllInput = totalUncachedInput + totalCacheRead;
+    const sessionCacheHitRate = totalAllInput > 0
+      ? Number(((totalCacheRead / totalAllInput) * 100).toFixed(1))
+      : null;
+
+    const latestCacheBoundary = latestTurn ? {
+      turnIndex: latestTurn.turnIndex,
+      cacheBreakpointIndices: latestTurn.cacheBreakpointIndices,
+      hasSystemPromptCache: latestTurn.hasSystemPromptCache,
+      lastCacheIndex: latestTurn.lastCacheIndex,
+      latestStableMessageIndex: latestTurn.latestStableMessageIndex,
+      cacheReadTokens: latestTurn.cacheRead,
+      uncachedTokens: latestTurn.uncachedInput,
+      totalInputTokens: latestTurn.totalInput,
+      hitRate: latestTurn.cacheHitRate,
+      level: latestTurn.cacheLevel
+    } : null;
+
+    return {
+      turns,
+      summary: {
+        totalTurns: turns.length,
+        latestTurn,
+        peakContextTokens,
+        peakTurnIndex,
+        budget: latestTurn?.maxContextTokens || null,
+        latestContextTokens: latestTurn?.totalContext || 0,
+        latestPercent: latestTurn?.percent ?? null,
+        compactionCount,
+        truncationCount,
+        spikeCount,
+        cacheDropCount,
+        sessionCacheHitRate,
+        totalUncachedInput,
+        totalCacheRead,
+        totalOutput,
+        totalThinking,
+        latestBreakdown,
+        latestBreakdownTurn,
+        latestCacheBoundary
+      }
+    };
+  }
+
+  function estimateTokensQuick(text) {
+    if (!text) return 0;
+    const m = measure(text);
+    return Math.max(1, Math.round((m.low + m.high) / 2));
+  }
+
+  function truncateSnippet(text, maxChars = 180) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    return clean.length > maxChars ? clean.slice(0, maxChars - 1) + '…' : clean;
+  }
+
+  function parseDeepContextSnapshot(row) {
+    const cm = row?.chatModel || row;
+    if (!cm || typeof cm !== 'object') return null;
+
+    const rawMsgs = Array.isArray(cm.messagePrompts || cm.message_prompts)
+      ? (cm.messagePrompts || cm.message_prompts)
+      : [];
+    const rawSections = Array.isArray(cm.promptSections || cm.prompt_sections)
+      ? (cm.promptSections || cm.prompt_sections)
+      : [];
+    const rawTools = Array.isArray(cm.tools) ? cm.tools : [];
+    const systemPrompt = typeof (cm.systemPrompt ?? cm.system_prompt) === 'string'
+      ? (cm.systemPrompt ?? cm.system_prompt)
+      : '';
+    const tokenBreakdown = parseTokenBreakdown(row);
+
+    const parsedMsgs = [];
+    let totalMessageTokens = 0;
+    for (let i = 0; i < rawMsgs.length; i++) {
+      const m = rawMsgs[i];
+      if (!m || typeof m !== 'object') continue;
+      const toolCallsRaw = Array.isArray(m.toolCalls || m.tool_calls) ? (m.toolCalls || m.tool_calls) : [];
+      const toolCallId = String(m.toolCallId || m.tool_call_id || '').trim();
+      let role = normalizeChatMessageSource(m.source);
+      if (toolCallId && role !== 'tool') role = 'tool';
+      const promptText = typeof m.prompt === 'string' ? m.prompt : '';
+      const thinkingText = typeof (m.thinking || m.rawThinking || m.raw_thinking) === 'string'
+        ? (m.thinking || m.rawThinking || m.raw_thinking)
+        : '';
+      const toolCalls = toolCallsRaw.map(tc => ({
+        id: String(tc?.id || ''),
+        name: String(tc?.name || tc?.function?.name || 'tool'),
+        argsPreview: truncateSnippet(tc?.argumentsJson || tc?.arguments_json || tc?.arguments || '', 120)
+      }));
+      const explicitTokens = number(m.numTokens ?? m.num_tokens);
+      const estFallback = explicitTokens != null && explicitTokens > 0
+        ? explicitTokens
+        : estimateTokensQuick(promptText + '\n' + thinkingText + '\n' + toolCalls.map(t => t.name + t.argsPreview).join('\n'));
+      const numTokens = explicitTokens != null && explicitTokens > 0 ? explicitTokens : estFallback;
+      totalMessageTokens += numTokens;
+
+      const stepIdxRaw = m.stepIdx ?? m.step_idx;
+      const stepIdx = (stepIdxRaw !== undefined && stepIdxRaw !== null && Number.isFinite(Number(stepIdxRaw)))
+        ? Number(stepIdxRaw)
+        : null;
+      const mergedStepIdxs = Array.isArray(m.mergedStepIdxs || m.merged_step_idxs)
+        ? (m.mergedStepIdxs || m.merged_step_idxs).map(Number).filter(Number.isFinite)
+        : [];
+      const mediaCount = (Array.isArray(m.media) ? m.media.length : 0) + (Array.isArray(m.images) ? m.images.length : 0);
+      const cacheOpt = m.promptCacheOptions || m.prompt_cache_options || null;
+
+      parsedMsgs.push({
+        index: i,
+        role,
+        sourceRaw: String(m.source ?? ''),
+        numTokens,
+        estimated: !(explicitTokens != null && explicitTokens > 0),
+        stepIdx,
+        mergedStepIdxs,
+        toolCalls,
+        toolCallId,
+        toolResultIsError: Boolean(m.toolResultIsError ?? m.tool_result_is_error),
+        hasThinking: thinkingText.length > 0,
+        thinkingChars: thinkingText.length,
+        thinkingPreview: truncateSnippet(thinkingText, 140),
+        textChars: promptText.length,
+        textPreview: truncateSnippet(promptText, 180) || (toolCalls.length ? toolCalls.map(t => `${t.name}(…)`).join(', ') : ''),
+        fullText: promptText.length > 24000 ? promptText.slice(0, 24000) + '\n…[已截断，总长 ' + promptText.length + ' 字符]' : promptText,
+        fullThinking: thinkingText.length > 12000 ? thinkingText.slice(0, 12000) + '\n…[已截断]' : thinkingText,
+        hasCacheBreakpoint: Boolean(cacheOpt && Object.keys(cacheOpt).length > 0),
+        mediaCount
+      });
+    }
+
+    for (const pm of parsedMsgs) {
+      pm.pct = totalMessageTokens > 0 ? Number(((pm.numTokens / totalMessageTokens) * 100).toFixed(1)) : 0;
+    }
+
+    const topMessages = parsedMsgs.slice().sort((a, b) => b.numTokens - a.numTokens);
+
+    // 解析 Prompt Sections（按估算体积降序）
+    const promptSections = rawSections
+      .filter(s => s && typeof s === 'object')
+      .map((s, idx) => {
+        const content = String(s.content || '');
+        const dynamicContent = String(s.dynamicContent || s.dynamic_content || '');
+        const combined = dynamicContent ? `${content}\n${dynamicContent}` : content;
+        const estTokens = estimateTokensQuick(combined);
+        return {
+          index: idx,
+          title: String(s.title || s.metadata?.templateKey || s.metadata?.template_key || `Section #${idx + 1}`),
+          tokenType: normalizeTokenType(s.tokenType ?? s.token_type),
+          tokenSource: normalizeTokenSource(s.tokenSource ?? s.token_source),
+          chars: combined.length,
+          estTokens,
+          hasDynamic: dynamicContent.length > 0,
+          preview: truncateSnippet(combined, 160),
+          fullContent: combined.length > 16000 ? combined.slice(0, 16000) + '\n…[已截断]' : combined
+        };
+      })
+      .sort((a, b) => b.estTokens - a.estTokens);
+
+    // 解析工具 Schema（按内置 / MCP Server 分组）
+    const toolGroupMap = new Map();
+    let totalToolsEstTokens = 0;
+    for (const td of rawTools) {
+      if (!td || typeof td !== 'object') continue;
+      const serverName = String(td.serverName || td.server_name || '').trim() || 'Built-in';
+      const name = String(td.name || td.originalName || td.original_name || 'unnamed');
+      const desc = String(td.description || '');
+      const schemaStr = String(td.jsonSchemaString || td.json_schema_string || '');
+      const estTokens = estimateTokensQuick(`${name}\n${desc}\n${schemaStr}`);
+      totalToolsEstTokens += estTokens;
+      if (!toolGroupMap.has(serverName)) {
+        toolGroupMap.set(serverName, { serverName, isMcp: serverName !== 'Built-in', estTokens: 0, tools: [] });
+      }
+      const grp = toolGroupMap.get(serverName);
+      grp.estTokens += estTokens;
+      grp.tools.push({
+        name,
+        serverName,
+        descriptionPreview: truncateSnippet(desc, 140),
+        schemaChars: schemaStr.length,
+        estTokens
+      });
+    }
+    const toolGroups = Array.from(toolGroupMap.values())
+      .map(g => {
+        g.tools.sort((a, b) => b.estTokens - a.estTokens);
+        return g;
+      })
+      .sort((a, b) => b.estTokens - a.estTokens);
+
+    return {
+      hasMessages: parsedMsgs.length > 0,
+      hasSections: promptSections.length > 0,
+      hasTools: rawTools.length > 0,
+      totalMessageTokens,
+      messageCount: parsedMsgs.length,
+      messages: parsedMsgs,
+      topMessages,
+      promptSections,
+      toolGroups,
+      totalToolsCount: rawTools.length,
+      totalToolsEstTokens,
+      systemPromptChars: systemPrompt.length,
+      systemPromptEstTokens: estimateTokensQuick(systemPrompt),
+      tokenBreakdown
+    };
+  }
+
   const api = {
     summarize,
     computeCacheMetrics,
@@ -1668,7 +2274,15 @@
     compareVersions,
     filterReleases,
     findReleaseAsset,
-    isValidExternalUrl
+    isValidExternalUrl,
+    normalizeTokenType,
+    normalizeTokenSource,
+    normalizeTruncationReason,
+    normalizeChatMessageSource,
+    parseTokenBreakdown,
+    diffTokenBreakdowns,
+    buildContextEvolutionTimeline,
+    parseDeepContextSnapshot
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.__AGContextMeterCore = api;

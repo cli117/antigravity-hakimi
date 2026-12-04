@@ -849,7 +849,9 @@
         panelEl.style.transformOrigin = 'top right';
       };
 
-      placePanel(el('panel'), 472, el('badge'));
+      const ctxPanelEl = el('panel');
+      const isEvoWide = Boolean(ctxPanelEl?.classList?.contains?.('is-evolution-wide') || ctxPanelEl?.getAttribute?.('class')?.includes?.('is-evolution-wide'));
+      placePanel(ctxPanelEl, isEvoWide ? 640 : 472, el('badge'));
       placePanel(el('panel-tokens'), 730, el('badge-tokens'));
       placePanel(el('overflow-menu'), 220, el('badge-overflow'));
       positionColorPickerPopover();

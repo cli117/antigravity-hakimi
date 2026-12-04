@@ -21,7 +21,11 @@
     computeMedian,
     summarizeSpeedByModel,
     getLvlForRange,
-    calculateIntervalTokens
+    calculateIntervalTokens,
+    parseTokenBreakdown,
+    diffTokenBreakdowns,
+    buildContextEvolutionTimeline,
+    parseDeepContextSnapshot
   } = (globalThis.__AGContextMeterCore || {});
   const host = document.createElement('div');
   host.id = 'ag-context-meter';
@@ -165,7 +169,9 @@
       syncHostStackingElevation(true);
       positionFloatingPanels();
       applyContextViewVisibility?.();
-      if (activeContextTab === 'speed' && !isContextSettingsView) {
+      if (activeContextTab === 'evolution' && !isContextSettingsView) {
+        void fetchFullEvolutionTimeline?.(false);
+      } else if (activeContextTab === 'speed' && !isContextSettingsView) {
         renderSpeedComparisonTab?.();
       }
       if (isContextSettingsView) {
@@ -188,6 +194,7 @@
       bCache?.setAttribute('aria-expanded', 'false');
       bTokens.setAttribute('aria-expanded', 'false');
       closeColorPicker(true);
+      releaseDeepContextMemory?.(false);
       syncHostStackingElevation(false);
     }
   }
@@ -428,9 +435,11 @@
   // 模块 3: 上下文面板分页、配置视图、重启确认与速度对比
   // =========================================================================
   const btnTabSession = el('tab-ctx-session');
+  const btnTabEvolution = el('tab-ctx-evolution');
   const btnTabSpeed = el('tab-ctx-speed');
   const btnTabSettings = el('tab-ctx-settings');
   const paneSession = el('pane-ctx-session');
+  const paneEvolution = el('pane-ctx-evolution');
   const paneSpeed = el('pane-ctx-speed');
   const paneSettings = el('pane-ctx-settings');
   const ctxTabsBar = el('ctx-tabs-bar');
@@ -452,7 +461,7 @@
   let activeContextTab = 'session';
   try {
     const savedTab = localStorage?.getItem(CTX_ACTIVE_TAB_KEY);
-    if (savedTab === 'session' || savedTab === 'speed' || savedTab === 'settings') {
+    if (savedTab === 'session' || savedTab === 'evolution' || savedTab === 'speed' || savedTab === 'settings') {
       activeContextTab = savedTab;
     }
   } catch {}
@@ -736,15 +745,23 @@
     if (ctxTabsBar) ctxTabsBar.hidden = false;
     if (paneSettings) paneSettings.hidden = activeContextTab !== 'settings';
     if (paneSession) paneSession.hidden = activeContextTab !== 'session';
+    if (paneEvolution) paneEvolution.hidden = activeContextTab !== 'evolution';
     if (paneSpeed) paneSpeed.hidden = activeContextTab !== 'speed';
 
     setPillActive(btnTabSession, activeContextTab === 'session');
+    setPillActive(btnTabEvolution, activeContextTab === 'evolution');
     setPillActive(btnTabSpeed, activeContextTab === 'speed');
     setPillActive(btnTabSettings, activeContextTab === 'settings');
     btnTabSession?.setAttribute('aria-selected', String(activeContextTab === 'session'));
+    btnTabEvolution?.setAttribute('aria-selected', String(activeContextTab === 'evolution'));
     btnTabSpeed?.setAttribute('aria-selected', String(activeContextTab === 'speed'));
     btnTabSettings?.setAttribute('aria-selected', String(activeContextTab === 'settings'));
-    if (!el('panel')?.hidden) {
+    const ctxPanelEl = el('panel');
+    if (ctxPanelEl) {
+      if (activeContextTab === 'evolution') addClass(ctxPanelEl, 'is-evolution-wide');
+      else removeClass(ctxPanelEl, 'is-evolution-wide');
+    }
+    if (!ctxPanelEl?.hidden) {
       el('badge-cache')?.setAttribute('aria-expanded', String(activeContextTab === 'session'));
     }
   }
@@ -752,7 +769,7 @@
   let prevTabBeforeSettings = 'session';
 
   function switchContextTab(tabName) {
-    if (tabName !== 'session' && tabName !== 'speed' && tabName !== 'settings') return;
+    if (tabName !== 'session' && tabName !== 'evolution' && tabName !== 'speed' && tabName !== 'settings') return;
     if (activeContextTab !== 'settings') {
       prevTabBeforeSettings = activeContextTab;
     }
@@ -760,7 +777,9 @@
     isContextSettingsView = tabName === 'settings';
     try { localStorage?.setItem(CTX_ACTIVE_TAB_KEY, tabName); } catch {}
     applyContextViewVisibility();
-    if (tabName === 'speed') {
+    if (tabName === 'evolution') {
+      void fetchFullEvolutionTimeline?.(false);
+    } else if (tabName === 'speed') {
       renderSpeedComparisonTab();
     } else if (tabName === 'settings') {
       renderSshRemoteContextBanners();
@@ -784,6 +803,7 @@
   }
 
   btnTabSession?.addEventListener('click', () => switchContextTab('session'));
+  btnTabEvolution?.addEventListener('click', () => switchContextTab('evolution'));
   btnTabSpeed?.addEventListener('click', () => switchContextTab('speed'));
   btnTabSettings?.addEventListener('click', () => switchContextTab('settings'));
 
@@ -911,6 +931,8 @@
   btnModalRestartConfirm?.addEventListener('click', () => executeClientRestart());
 
   /* @INSERT_SPEED_PANEL_MODULE */
+
+  /* @INSERT_CONTEXT_INSPECTOR_MODULE */
 
   /* @INSERT_SETTINGS_PANEL_MODULE */
 
@@ -2037,6 +2059,9 @@
       const data = await response.json(); if (generation !== state.generation || state.disposed) return;
       const rows = data.generatorMetadata || [];
       state.count = rows.length ? offset + rows.length : 0;
+      if (typeof captureLiveGeneratorRowsForInspector === 'function') {
+        captureLiveGeneratorRowsForInspector(offset, rows);
+      }
       if (!state.sessionCallsMap) state.sessionCallsMap = new Map();
       const parsedCalls = [];
       const modelConfigsList = state.cascadeModelConfigs || [];
@@ -2107,6 +2132,7 @@
         reportedFinalCallOutputs: state.reportedFinalCallOutputs || new Map()
       });
       toggle(false); hideContextTooltip(); hideTopbarActionTooltip(true); render();
+      if (typeof resetContextInspectorSession === 'function') resetContextInspectorSession(id);
       if (typeof onMessageForkRouteChange === 'function') onMessageForkRouteChange(id);
       if (!state.quotaSynced || Date.now() - lastHistorySync >= HISTORY_RESUME_STALE_MS) {
         void syncTokenHistoryFromHost(false);
@@ -2195,6 +2221,20 @@
     },
     switchContextTabForTest: (tab) => switchContextTab(tab),
     openContextSettingsForTest: (opts) => openContextSettings(opts),
+    setEvolutionTestDataForTest: (rows, deepRow, snapshots) => setEvolutionTestDataForTest(rows, deepRow, snapshots),
+    fetchFullEvolutionTimelineForTest: (force = false) => fetchFullEvolutionTimeline(force),
+    fetchDeepContextMessagesForTest: () => fetchDeepContextMessages(),
+    releaseDeepContextMemoryForTest: (rerender = false) => releaseDeepContextMemory(rerender),
+    getEvolutionStateForTest: () => ({
+      route: evoState.route,
+      turnsCount: evoState.timeline?.turns?.length || 0,
+      selectedTurnIndex: evoState.selectedTurnIndex,
+      snapshotCount: evoState.breakdownSnapshots.size,
+      hasDeepSnapshot: Boolean(evoState.deepSnapshot),
+      deepTab: evoState.deepTab,
+      filterMode: evoState.filterMode,
+      sortOrder: evoState.sortOrder
+    }),
     setSpeedRecordsForTest: (records, calls = []) => {
       ANTIGRAVITY_TOKEN_DATA.speedRecords = Array.isArray(records) ? records : [];
       if (Array.isArray(calls)) state.sessionCalls = calls;
@@ -2296,6 +2336,7 @@
       if (typeof disposeCodeBlockRunner === 'function') disposeCodeBlockRunner();
       if (typeof disposeModelVisibility === 'function') disposeModelVisibility();
       if (typeof disposeConversationActions === 'function') disposeConversationActions();
+      if (typeof resetContextInspectorSession === 'function') resetContextInspectorSession(null);
       try { if (typeof unsubscribeHakimiUpgradeChanged === 'function') unsubscribeHakimiUpgradeChanged(); } catch {}
       host.remove();
     }

@@ -22,7 +22,11 @@
     computeMedian,
     summarizeSpeedByModel,
     getLvlForRange,
-    calculateIntervalTokens
+    calculateIntervalTokens,
+    parseTokenBreakdown,
+    diffTokenBreakdowns,
+    buildContextEvolutionTimeline,
+    parseDeepContextSnapshot
   } = (globalThis.__AGContextMeterCore || {});
   const host = document.createElement('div');
   host.id = 'ag-context-meter';
@@ -1028,7 +1032,8 @@
       transition:opacity .16s cubic-bezier(0.16,1,0.3,1),transform .16s cubic-bezier(0.16,1,0.3,1),visibility .16s ease;
       contain:layout paint;
     }
-    #panel{width:472px;max-width:calc(100vw - 24px)}
+    #panel{width:472px;max-width:calc(100vw - 24px);transition:width .2s cubic-bezier(0.16,1,0.3,1),left .2s cubic-bezier(0.16,1,0.3,1),max-width .2s cubic-bezier(0.16,1,0.3,1),opacity .16s cubic-bezier(0.16,1,0.3,1),transform .16s cubic-bezier(0.16,1,0.3,1)}
+    #panel.is-evolution-wide{width:640px}
     #panel-tokens{width:730px;transition:width .22s cubic-bezier(0.16,1,0.3,1),left .22s cubic-bezier(0.16,1,0.3,1),max-width .22s cubic-bezier(0.16,1,0.3,1),opacity .16s cubic-bezier(0.16,1,0.3,1),transform .16s cubic-bezier(0.16,1,0.3,1)}
     .ag-panel[hidden]{display:block!important;opacity:0;transform:translateY(-6px);visibility:hidden;pointer-events:none}
 
@@ -1400,7 +1405,7 @@
     .ag-vendor-dot{width:7px;height:7px;border-radius:999px;display:inline-block;flex-shrink:0;background:var(--ag-text-muted)}
     .ag-dropdown-badge{font-size:9.5px;padding:0 5px;border-radius:9px;background:rgba(56,189,248,0.14);color:var(--ag-link,#38bdf8);border:1px solid rgba(56,189,248,0.3);margin-left:4px;flex-shrink:0}
 
-    .ctx-tabs-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:7px;padding:3px;margin-bottom:9px;box-sizing:border-box;width:100%}
+    .ctx-tabs-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:7px;padding:3px;margin-bottom:9px;box-sizing:border-box;width:100%}
     .ctx-tab-btn{display:flex;align-items:center;justify-content:center;min-width:0;border:1px solid transparent;background:transparent;color:var(--ag-text-muted);font-size:11.5px;font-weight:500;padding:5px 4px;border-radius:5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background-color .15s ease,color .15s ease,border-color .15s ease,transform .05s ease}
     .ctx-tab-btn:hover{color:var(--ag-text-primary);background:rgba(255,255,255,0.05)}
     .ctx-tab-btn:active{transform:scale(0.97);background:rgba(255,255,255,0.08)}
@@ -1775,6 +1780,174 @@
     .qc-cfg-footer{display:flex;justify-content:flex-end}
     .qc-save-btn{padding:4px 12px;font-size:11px}
 
+    /* 上下文构成演进视图 (#pane-ctx-evolution) */
+    .ce-status-banner{font-size:11px;line-height:1.45;padding:7px 10px;border-radius:7px;margin-bottom:8px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);color:var(--ag-text-secondary)}
+    .ce-status-banner.is-error{background:rgba(239,68,68,0.1);border-color:rgba(239,68,68,0.32);color:#ef4444}
+    .ce-status-banner[hidden]{display:none!important}
+
+    .ce-kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
+    .ce-kpi-card{background:var(--ag-bg-card);border:1px solid var(--ag-border-card);border-radius:7px;padding:7px 9px;min-width:0}
+    .ce-kpi-lbl{font-size:10px;color:var(--ag-text-muted);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ce-kpi-val{font-size:11.5px;line-height:1.35;font-weight:600;color:var(--ag-text-primary);font-variant-numeric:tabular-nums;word-break:break-word}
+
+    .ce-card{background:var(--ag-bg-card);border:1px solid var(--ag-border-card);border-radius:8px;padding:10px 11px;margin-bottom:9px}
+    .ce-card-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+    .ce-card-title-wrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+    .ce-card-title{font-size:12px;font-weight:600;color:var(--ag-text-primary)}
+    .ce-card-meta{font-size:10.5px;color:var(--ag-text-muted);font-variant-numeric:tabular-nums}
+    .ce-card-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+
+    .ce-btn-ghost{background:var(--ag-btn-bg);border:1px solid var(--ag-btn-border);color:var(--ag-btn-text);border-radius:5px;padding:3px 8px;font-size:10.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .12s ease,border-color .12s ease,color .12s ease}
+    .ce-btn-ghost:hover:not(:disabled){background:var(--ag-btn-hover);border-color:var(--ag-btn-border-hover);color:var(--ag-text-primary)}
+    .ce-btn-ghost:disabled{opacity:0.5;cursor:not-allowed}
+    .ce-btn-ghost[hidden]{display:none!important}
+    .ce-btn-primary{background:rgba(59,130,246,0.16);border:1px solid rgba(59,130,246,0.42);color:#60a5fa;border-radius:5px;padding:3px 9px;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background-color .12s ease,border-color .12s ease}
+    .ce-btn-primary:hover:not(:disabled){background:rgba(59,130,246,0.26);border-color:rgba(59,130,246,0.62)}
+    .ce-btn-primary:disabled{opacity:0.5;cursor:not-allowed}
+    :host([data-theme="light"]) .ce-btn-primary,:host([data-panel-tone="light"]) .ce-btn-primary{background:rgba(37,99,235,0.1);border-color:rgba(37,99,235,0.35);color:#2563eb}
+
+    .ce-empty-note{font-size:11px;color:var(--ag-text-muted);text-align:center;padding:12px 8px;background:var(--ag-bg-subcard);border:1px dashed var(--ag-border-subcard);border-radius:6px}
+    .ce-empty-note[hidden]{display:none!important}
+    .ce-dot{width:7px;height:7px;border-radius:999px;display:inline-block;flex-shrink:0}
+
+    /* 多段堆叠构成条 */
+    .ce-comp-bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--ag-track-bg);gap:1px;margin-bottom:7px;border:1px solid var(--ag-border-subtle)}
+    .ce-comp-seg{height:100%;transition:width .2s ease;min-width:2px}
+    .ce-comp-seg.is-free{background:repeating-linear-gradient(-45deg,transparent,transparent 4px,rgba(128,128,140,0.12) 4px,rgba(128,128,140,0.12) 8px)}
+    .ce-comp-legend{display:flex;flex-wrap:wrap;gap:5px 8px;margin-bottom:7px}
+    .ce-legend-pill{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--ag-text-secondary);background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:999px;padding:1px 7px}
+    .ce-legend-name{color:var(--ag-text-primary);font-weight:500}
+    .ce-legend-val{color:var(--ag-text-muted);font-variant-numeric:tabular-nums}
+
+    /* KV Cache 前缀边界条 */
+    .ce-cache-boundary-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 8px;border-radius:6px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);margin-bottom:8px;font-size:10.5px}
+    .ce-cache-boundary-strip[hidden]{display:none!important}
+    .ce-cache-boundary-left{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .ce-cache-boundary-detail{color:var(--ag-text-secondary);font-variant-numeric:tabular-nums}
+    .ce-cache-boundary-right{color:var(--ag-text-muted);font-size:10px;font-variant-numeric:tabular-nums}
+
+    .ce-cache-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.3)}
+    .ce-cache-pill.is-warn{background:rgba(245,158,11,0.14);color:#f59e0b;border-color:rgba(245,158,11,0.32)}
+    .ce-cache-pill.is-low{background:rgba(239,68,68,0.14);color:#ef4444;border-color:rgba(239,68,68,0.32)}
+    .ce-cache-pill.is-cold{background:rgba(100,116,139,0.15);color:var(--ag-text-muted);border-color:var(--ag-border-subcard)}
+
+    /* 可折叠构成树 (<details> 原生语义折叠) */
+    .ce-comp-tree{display:flex;flex-direction:column;gap:4px}
+    .ce-tree-details{background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px;overflow:hidden;flex-shrink:0}
+    .ce-tree-summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;cursor:pointer;user-select:none;transition:background-color .12s ease}
+    .ce-tree-summary::-webkit-details-marker{display:none}
+    .ce-tree-summary:hover{background:var(--ag-btn-hover)}
+    .ce-tree-summary::before{content:"▸";font-size:10px;color:var(--ag-text-muted);margin-right:2px;transition:transform .15s ease;flex-shrink:0}
+    .ce-tree-details[open] > .ce-tree-summary::before{transform:rotate(90deg)}
+    .ce-tree-leaf{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 20px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px;flex-shrink:0}
+    .ce-tree-left{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+    .ce-tree-name{font-size:11px;font-weight:600;color:var(--ag-text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ce-tree-src{font-size:9px;padding:0 4px;border-radius:3px;border:1px solid var(--ag-border-subcard);color:var(--ag-text-muted);flex-shrink:0}
+    .ce-tree-count{font-size:9.5px;padding:0 5px;border-radius:999px;background:var(--ag-track-bg);color:var(--ag-text-muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+    .ce-tree-right{display:flex;align-items:center;gap:6px;flex-shrink:0;font-variant-numeric:tabular-nums}
+    .ce-mini-track{width:56px;height:5px;border-radius:999px;background:var(--ag-track-bg);overflow:hidden;display:inline-flex;flex-shrink:0}
+    .ce-mini-track.is-sub{width:42px;height:4px}
+    .ce-mini-fill{height:100%;border-radius:999px}
+    .ce-tree-val{font-size:11px;font-weight:600;color:var(--ag-text-primary);min-width:44px;text-align:right}
+    .ce-tree-pct{font-size:10px;color:var(--ag-text-muted);min-width:36px;text-align:right}
+    .ce-tree-children{border-top:1px solid var(--ag-border-subtle);padding:4px 8px 6px 22px;display:flex;flex-direction:column;gap:3px}
+    .ce-tree-child-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0;font-size:10.5px}
+    .ce-tree-child-left{min-width:0;flex:1;overflow:hidden}
+    .ce-tree-child-name{color:var(--ag-text-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+    .ce-delta-chip{font-size:9.5px;font-weight:600;padding:0 5px;border-radius:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .ce-delta-chip.is-up{background:rgba(245,158,11,0.14);color:#f59e0b}
+    .ce-delta-chip.is-down{background:rgba(16,185,129,0.14);color:#10b981}
+    .ce-delta-chip.is-flat{background:var(--ag-track-bg);color:var(--ag-text-muted)}
+
+    /* 演进柱状图与图例 */
+    .ce-chart-legend{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;color:var(--ag-text-muted)}
+    .ce-chart-leg-item{display:inline-flex;align-items:center;gap:4px}
+    .ce-svg-wrap{background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:7px;padding:4px;margin-bottom:8px}
+    .ce-evo-svg{display:block;width:100%;height:auto}
+
+    /* 逐轮演进时间线清单 */
+    .ce-ledger-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;flex-wrap:wrap}
+    .ce-turn-list{display:flex;flex-direction:column;gap:6px;max-height:360px;overflow-y:auto;padding-right:2px}
+    .ce-compaction-divider{font-size:10px;font-weight:600;color:#ec4899;background:rgba(236,72,153,0.1);border:1px dashed rgba(236,72,153,0.38);border-radius:6px;padding:4px 8px;text-align:center;font-variant-numeric:tabular-nums;flex-shrink:0}
+    .ce-turn-item{background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:7px;overflow:hidden;transition:border-color .14s ease;flex-shrink:0}
+    .ce-turn-item.is-selected{border-color:rgba(56,189,248,0.55)}
+    .ce-turn-summary{list-style:none;padding:6px 8px;cursor:pointer;display:flex;flex-direction:column;gap:5px}
+    .ce-turn-summary::-webkit-details-marker{display:none}
+    .ce-turn-summary:hover{background:var(--ag-btn-hover)}
+    .ce-turn-top{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+    .ce-turn-left{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+    .ce-turn-right{display:flex;align-items:center;gap:5px;flex-shrink:0;font-variant-numeric:tabular-nums}
+    .ce-turn-id{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(99,102,241,0.16);color:#818cf8;font-variant-numeric:tabular-nums}
+    :host([data-theme="light"]) .ce-turn-id,:host([data-panel-tone="light"]) .ce-turn-id{color:#4f46e5;background:rgba(79,70,229,0.12)}
+    .ce-turn-step{font-size:10px;color:var(--ag-text-muted);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    .ce-turn-clock{font-size:10px;color:var(--ag-text-muted);font-variant-numeric:tabular-nums}
+    .ce-turn-total{font-size:11.5px;font-weight:600;color:var(--ag-text-primary)}
+    .ce-ev-badge{font-size:9.5px;font-weight:600;padding:1px 5px;border-radius:4px;white-space:nowrap}
+    .ce-ev-badge.is-compaction{background:rgba(236,72,153,0.15);color:#ec4899}
+    .ce-ev-badge.is-warn{background:rgba(245,158,11,0.15);color:#f59e0b}
+    .ce-ev-badge.is-danger{background:rgba(239,68,68,0.15);color:#ef4444}
+    .ce-ev-badge.is-muted{background:var(--ag-track-bg);color:var(--ag-text-muted)}
+
+    .ce-turn-bar-track{display:flex;height:5px;border-radius:999px;background:var(--ag-track-bg);overflow:hidden;gap:1px}
+    .ce-turn-bar-seg{height:100%}
+    .ce-turn-bar-seg.is-cache{background:#10b981}
+    .ce-turn-bar-seg.is-fresh{background:#6366f1}
+    .ce-turn-bar-seg.is-out{background:#f59e0b}
+
+    .ce-turn-body{border-top:1px solid var(--ag-border-subtle);padding:7px 9px;display:flex;flex-direction:column;gap:6px;background:var(--ag-bg-card)}
+    .ce-turn-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+    .ce-turn-cell{background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:5px;padding:4px 6px}
+    .ce-turn-cell-k{font-size:9.5px;color:var(--ag-text-muted)}
+    .ce-turn-cell-v{font-size:11px;font-weight:600;color:var(--ag-text-primary);font-variant-numeric:tabular-nums}
+    .ce-turn-meta-line{font-size:10px;color:var(--ag-text-muted);line-height:1.4;font-variant-numeric:tabular-nums}
+
+    .ce-diff-box{background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px;padding:6px 8px}
+    .ce-diff-hdr{font-size:10px;font-weight:600;color:var(--ag-text-secondary);margin-bottom:4px}
+    .ce-diff-list{display:flex;flex-direction:column;gap:3px}
+    .ce-diff-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px}
+    .ce-diff-name{display:inline-flex;align-items:center;gap:5px;color:var(--ag-text-primary)}
+    .ce-diff-sub{font-size:9.5px;color:var(--ag-text-muted);padding-left:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+    /* 按需消息与 Prompt 明细检查器 */
+    .ce-deep-hint{font-size:10.5px;color:var(--ag-text-muted);line-height:1.45}
+    .ce-deep-hint[hidden]{display:none!important}
+    .ce-deep-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+    .ce-deep-content{display:flex;flex-direction:column;gap:5px;max-height:320px;overflow-y:auto;padding-right:2px}
+    .ce-msg-item{background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px;overflow:hidden;flex-shrink:0}
+    .ce-msg-summary{list-style:none;padding:6px 8px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+    .ce-msg-summary::-webkit-details-marker{display:none}
+    .ce-msg-summary:hover{background:var(--ag-btn-hover)}
+    .ce-msg-top{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+    .ce-msg-left{display:flex;align-items:center;gap:5px;min-width:0;flex:1;flex-wrap:wrap}
+    .ce-msg-idx{font-size:9.5px;color:var(--ag-text-muted);font-variant-numeric:tabular-nums}
+    .ce-role-badge{font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px;letter-spacing:0.3px}
+    .ce-role-badge.is-user{background:rgba(59,130,246,0.16);color:#60a5fa}
+    .ce-role-badge.is-assistant{background:rgba(245,158,11,0.16);color:#fbbf24}
+    .ce-role-badge.is-tool{background:rgba(6,182,212,0.16);color:#22d3ee}
+    .ce-role-badge.is-system{background:rgba(139,92,246,0.16);color:#a78bfa}
+    .ce-role-badge.is-context{background:rgba(16,185,129,0.16);color:#34d399}
+    .ce-role-badge.is-other{background:var(--ag-track-bg);color:var(--ag-text-muted)}
+    :host([data-theme="light"]) .ce-role-badge.is-user,:host([data-panel-tone="light"]) .ce-role-badge.is-user{color:#2563eb}
+    :host([data-theme="light"]) .ce-role-badge.is-assistant,:host([data-panel-tone="light"]) .ce-role-badge.is-assistant{color:#b45309}
+    :host([data-theme="light"]) .ce-role-badge.is-tool,:host([data-panel-tone="light"]) .ce-role-badge.is-tool{color:#0e7490}
+    :host([data-theme="light"]) .ce-role-badge.is-system,:host([data-panel-tone="light"]) .ce-role-badge.is-system{color:#6d28d9}
+    .ce-msg-preview{font-size:10.5px;color:var(--ag-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    .ce-msg-body{border-top:1px solid var(--ag-border-subtle);padding:6px 8px;display:flex;flex-direction:column;gap:5px;background:var(--ag-bg-card)}
+    .ce-msg-tools{display:flex;flex-direction:column;gap:3px}
+    .ce-msg-tool-chip{font-size:10px;color:#06b6d4;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.25);border-radius:4px;padding:3px 6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ce-msg-subhdr{font-size:9.5px;font-weight:600;color:var(--ag-text-muted)}
+    .ce-msg-pre{margin:0;padding:6px 8px;border-radius:5px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);color:var(--ag-text-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto;user-select:text}
+    .ce-msg-pre.is-thinking{color:var(--ag-text-muted);font-style:italic}
+
+    @media (max-width:680px){
+      #panel.is-evolution-wide{width:calc(100vw - 24px)}
+    }
+    @media (max-width:520px){
+      .ce-kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .ce-turn-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+
     @media (max-width:440px){
       .ctx-preset-grid{grid-template-columns:1fr}
       .ctx-tier-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -1907,9 +2080,10 @@
     </div>
 
     <div id="view-context">
-      <!-- 顶部 3 分页标签栏 -->
+      <!-- 顶部 4 分页标签栏 -->
       <div id="ctx-tabs-bar" class="ctx-tabs-bar" role="tablist" aria-label="上下文面板分页" data-i18n-aria="tabs.aria">
         <button id="tab-ctx-session" class="ctx-tab-btn active" type="button" role="tab" aria-selected="true" data-ctx-tab="session" data-i18n="tab.session">当前会话</button>
+        <button id="tab-ctx-evolution" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="evolution" data-i18n="tab.evolution">构成演进</button>
         <button id="tab-ctx-speed" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="speed" data-i18n="tab.speed">速度对比</button>
         <button id="tab-ctx-settings" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="settings" data-i18n="tab.settings">配置</button>
       </div>
@@ -1918,7 +2092,7 @@
       <div id="pane-ctx-session" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-session">
         <!-- 卡片 1: 核心用量速览 -->
         <div id="key-summary">
-          <div class="key-header"><span class="key-title" data-i18n="session.keySummary.title">⭐ 核心用量速览</span><span id="key-badge" class="key-pill pill-muted" data-i18n="session.badge.reading">读取中</span></div>
+          <div class="key-header"><span class="key-title" data-i18n="session.keySummary.title">⭐ 核心用量速览</span><div style="display:flex;align-items:center;gap:6px;"><button id="btn-open-evolution-from-session" class="ctx-mini-link-btn" type="button" data-i18n="evo.jumpLink">构成演进 →</button><span id="key-badge" class="key-pill pill-muted" data-i18n="session.badge.reading">读取中</span></div></div>
           <div class="key-bar-track"><div id="key-bar-fill" class="key-bar-fill"></div></div>
           <div class="key-stats"><div class="key-stat"><div class="key-stat-label" data-i18n="session.stat.used">当前已用</div><div id="key-used" class="key-stat-val">—</div></div><div class="key-stat"><div class="key-stat-label" data-i18n="session.stat.limit">预算上限</div><div id="key-limit" class="key-stat-val">—</div></div><div class="key-stat"><div class="key-stat-label" data-i18n="session.stat.remaining">剩余可用</div><div id="key-remaining" class="key-stat-val">—</div></div></div>
           <div id="key-takeaway" class="key-takeaway" data-i18n="session.keyTakeaway.loading">正在计算核心指标…</div>
@@ -1976,6 +2150,106 @@
             </div>
           </div>
           <div id="cache-takeaway" class="key-takeaway" data-i18n="session.cache.wait">等待请求返回输入与缓存复用统计…</div>
+        </div>
+      </div>
+
+      <!-- 分页 2: 上下文构成演进 (#pane-ctx-evolution) -->
+      <div id="pane-ctx-evolution" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-evolution" hidden>
+        <div id="evo-status-banner" class="ce-status-banner" hidden role="status"></div>
+
+        <!-- 顶栏遥测 KPI 速览条 -->
+        <div class="ce-kpi-strip">
+          <div class="ce-kpi-card">
+            <div class="ce-kpi-lbl" data-i18n="evo.kpi.used">当前窗口</div>
+            <div id="evo-kpi-used" class="ce-kpi-val">—</div>
+          </div>
+          <div class="ce-kpi-card">
+            <div class="ce-kpi-lbl" data-i18n="evo.kpi.turns">调用轮次 · 峰值</div>
+            <div id="evo-kpi-turns" class="ce-kpi-val">0</div>
+          </div>
+          <div class="ce-kpi-card">
+            <div class="ce-kpi-lbl" data-i18n="evo.kpi.cache">会话缓存命中</div>
+            <div id="evo-kpi-cache" class="ce-kpi-val">—</div>
+          </div>
+          <div class="ce-kpi-card">
+            <div class="ce-kpi-lbl" data-i18n="evo.kpi.events">压缩与异常</div>
+            <div id="evo-kpi-events" class="ce-kpi-val">—</div>
+          </div>
+        </div>
+
+        <!-- 卡片 1: 当前窗口上下文构成树 (TokenBreakdown) -->
+        <div class="ce-card">
+          <div class="ce-card-hdr">
+            <div class="ce-card-title-wrap">
+              <span class="ce-card-title" data-i18n="evo.breakdown.title">🧩 上下文构成树</span>
+              <span id="evo-breakdown-meta" class="ce-card-meta"></span>
+            </div>
+            <button id="btn-evo-refresh" class="ce-btn-ghost" type="button" data-i18n="evo.refresh">刷新轨迹</button>
+          </div>
+          <div id="evo-breakdown-empty" class="ce-empty-note" data-i18n="evo.breakdown.empty">当前会话尚未返回上下文构成树（将在模型调用后自动捕获）。</div>
+          <div id="evo-breakdown-body" hidden>
+            <div id="evo-comp-bar" class="ce-comp-bar" role="img" aria-label="上下文分类占比条" data-i18n-aria="evo.breakdown.barAria"></div>
+            <div id="evo-comp-legend" class="ce-comp-legend"></div>
+            <div id="evo-cache-boundary-strip" class="ce-cache-boundary-strip" hidden></div>
+            <div id="evo-comp-tree" class="ce-comp-tree"></div>
+          </div>
+        </div>
+
+        <!-- 卡片 2: 逐轮上下文演进曲线 + 时间线清单 -->
+        <div class="ce-card">
+          <div class="ce-card-hdr">
+            <div class="ce-card-title-wrap">
+              <span class="ce-card-title" data-i18n="evo.timeline.title">📈 逐轮上下文演进</span>
+              <div class="ce-chart-legend">
+                <span class="ce-chart-leg-item"><span class="ce-dot" style="background:#10b981"></span><span data-i18n="evo.leg.cache">缓存复用</span></span>
+                <span class="ce-chart-leg-item"><span class="ce-dot" style="background:#6366f1"></span><span data-i18n="evo.leg.fresh">新增输入</span></span>
+                <span class="ce-chart-leg-item"><span class="ce-dot" style="background:#f59e0b"></span><span data-i18n="evo.leg.output">输出</span></span>
+                <span class="ce-chart-leg-item"><span class="ce-dot" style="background:#ec4899"></span><span data-i18n="evo.leg.compaction">压缩</span></span>
+              </div>
+            </div>
+          </div>
+          <div id="evo-chart-empty" class="ce-empty-note" data-i18n="evo.chart.empty">暂无逐轮上下文演进数据。</div>
+          <div id="evo-chart-wrap" class="ctx-svg-wrap ce-svg-wrap" style="position:relative;" hidden>
+            <svg id="evo-chart-svg" class="ce-evo-svg" role="img" aria-label="逐轮上下文构成演进柱状图" data-i18n-aria="evo.chart.aria"></svg>
+            <div id="evo-chart-tooltip" class="ctx-chart-tooltip" hidden></div>
+          </div>
+
+          <div class="ce-ledger-toolbar">
+            <div class="ctx-segmented" role="group" aria-label="演进轮次筛选" data-i18n-aria="evo.filter.aria">
+              <button id="evo-filter-all" class="ctx-seg-btn active" type="button" data-i18n="evo.filter.all">全部</button>
+              <button id="evo-filter-events" class="ctx-seg-btn" type="button" data-i18n="evo.filter.events">关键事件</button>
+            </div>
+            <button id="evo-sort-toggle" class="ce-btn-ghost" type="button" data-i18n="evo.sort.asc">正序 T1→Tn</button>
+          </div>
+          <div id="evo-turn-empty" class="ce-empty-note" hidden data-i18n="evo.turn.empty">当前会话尚无模型调用记录。</div>
+          <div id="evo-turn-list" class="ce-turn-list"></div>
+        </div>
+
+        <!-- 卡片 3: 按需深度消息与 Prompt 分段检查器 (includeMessages: true) -->
+        <div class="ce-card">
+          <div class="ce-card-hdr">
+            <div class="ce-card-title-wrap">
+              <span class="ce-card-title" data-i18n="evo.deep.title">🔍 本轮消息与 Prompt 明细</span>
+            </div>
+            <div class="ce-card-actions">
+              <button id="btn-evo-release-deep" class="ce-btn-ghost" type="button" hidden data-i18n="evo.deep.releaseBtn">收起释放</button>
+              <button id="btn-evo-load-deep" class="ce-btn-primary" type="button" data-i18n="evo.deep.loadBtn">加载本轮明细</button>
+            </div>
+          </div>
+          <div id="evo-deep-hint" class="ce-deep-hint" data-i18n="evo.deep.hint">按需单次拉取最新一轮完整送模消息、Prompt 分段与工具 Schema（不后台轮询、不落盘，关闭面板自动释放内存）。</div>
+          <div id="evo-deep-error" class="ce-status-banner is-error" hidden role="alert"></div>
+          <div id="evo-deep-body" hidden>
+            <div class="ce-deep-bar">
+              <span id="evo-deep-summary" class="ce-card-meta"></span>
+              <div class="ctx-segmented" role="group" aria-label="明细视图切换" data-i18n-aria="evo.deep.tabsAria">
+                <button id="evo-deep-tab-messages" class="ctx-seg-btn active" type="button" data-i18n="evo.deep.tab.messages">消息序列</button>
+                <button id="evo-deep-tab-top" class="ctx-seg-btn" type="button" data-i18n="evo.deep.tab.top">占用排行</button>
+                <button id="evo-deep-tab-sections" class="ctx-seg-btn" type="button" data-i18n="evo.deep.tab.sections">Prompt 分段</button>
+                <button id="evo-deep-tab-tools" class="ctx-seg-btn" type="button" data-i18n="evo.deep.tab.tools">工具 Schema</button>
+              </div>
+            </div>
+            <div id="evo-deep-content" class="ce-deep-content"></div>
+          </div>
         </div>
       </div>
 
@@ -2868,9 +3142,126 @@
     'header.close.aria': { 'zh-CN': '收起详情', 'zh-TW': '收起詳情', en: 'Close panel' },
     'tabs.aria': { 'zh-CN': '上下文面板分页', 'zh-TW': '上下文面板分頁', en: 'Context panel tabs' },
     'tab.session': { 'zh-CN': '当前会话', 'zh-TW': '目前工作階段', en: 'Session' },
+    'tab.evolution': { 'zh-CN': '构成演进', 'zh-TW': '構成演進', en: 'Context' },
     'tab.models': { 'zh-CN': '模型设置', 'zh-TW': '模型設定', en: 'Models' },
     'tab.speed': { 'zh-CN': '速度对比', 'zh-TW': '速度對比', en: 'Speed' },
     'tab.settings': { 'zh-CN': '配置', 'zh-TW': '配置', en: 'setting' },
+
+    // 分页 2: 上下文构成树、逐轮演进视图与按需消息明细
+    'evo.jumpLink': { 'zh-CN': '构成演进 →', 'zh-TW': '構成演進 →', en: 'Evolution →' },
+    'evo.refresh': { 'zh-CN': '刷新轨迹', 'zh-TW': '重新整理軌跡', en: 'Refresh' },
+    'evo.refreshing': { 'zh-CN': '同步中…', 'zh-TW': '同步中…', en: 'Syncing…' },
+    'evo.loading': { 'zh-CN': '正在读取当前会话的逐轮上下文轨迹…', 'zh-TW': '正在讀取目前工作階段的逐輪上下文軌跡…', en: 'Loading turn-by-turn context trajectory…' },
+    'evo.noSession': { 'zh-CN': '请先进入一个具体对话会话，再查看该会话的上下文构成与演进。', 'zh-TW': '請先進入一個具體對話工作階段，再檢視該工作階段的上下文構成與演進。', en: 'Open a conversation first to inspect its context composition and evolution.' },
+    'evo.err.prefix': { 'zh-CN': '读取轨迹失败', 'zh-TW': '讀取軌跡失敗', en: 'Failed to load trajectory' },
+    'evo.err.noCsrf': { 'zh-CN': '后台尚未就绪', 'zh-TW': '背景服務尚未就緒', en: 'Backend is not ready yet' },
+
+    'evo.kpi.used': { 'zh-CN': '当前窗口', 'zh-TW': '目前視窗', en: 'Current Window' },
+    'evo.kpi.turns': { 'zh-CN': '调用轮次 · 峰值', 'zh-TW': '呼叫輪次 · 峰值', en: 'Turns · Peak' },
+    'evo.kpi.turnsVal': { 'zh-CN': '{n} 轮 · 峰 {peak}', 'zh-TW': '{n} 輪 · 峰 {peak}', en: '{n} turns · peak {peak}' },
+    'evo.kpi.cache': { 'zh-CN': '会话缓存命中', 'zh-TW': '工作階段快取命中', en: 'Session Cache' },
+    'evo.kpi.events': { 'zh-CN': '压缩与异常', 'zh-TW': '壓縮與異常', en: 'Events' },
+    'evo.kpi.compactions': { 'zh-CN': '{n} 压缩', 'zh-TW': '{n} 壓縮', en: '{n} compact' },
+    'evo.kpi.truncations': { 'zh-CN': '{n} 截断', 'zh-TW': '{n} 截斷', en: '{n} trunc' },
+    'evo.kpi.spikes': { 'zh-CN': '{n} 突增', 'zh-TW': '{n} 突增', en: '{n} spike' },
+    'evo.kpi.cacheDrops': { 'zh-CN': '{n} 失效', 'zh-TW': '{n} 失效', en: '{n} miss' },
+    'evo.kpi.clean': { 'zh-CN': '平稳无异常', 'zh-TW': '平穩無異常', en: 'Steady' },
+
+    'evo.breakdown.title': { 'zh-CN': '🧩 上下文构成树', 'zh-TW': '🧩 上下文構成樹', en: '🧩 Context Composition' },
+    'evo.breakdown.empty': { 'zh-CN': '当前会话尚未返回上下文构成树（将在模型调用后自动捕获）。', 'zh-TW': '目前工作階段尚未回傳上下文構成樹（將在模型呼叫後自動擷取）。', en: 'No context breakdown captured yet for this session.' },
+    'evo.breakdown.barAria': { 'zh-CN': '上下文分类占比条', 'zh-TW': '上下文分類占比條', en: 'Context composition bar' },
+    'evo.breakdown.free': { 'zh-CN': '剩余可用空间', 'zh-TW': '剩餘可用空間', en: 'Remaining headroom' },
+
+    'evo.type.system_prompt': { 'zh-CN': '系统提示词', 'zh-TW': '系統提示詞', en: 'System Prompt' },
+    'evo.type.tools': { 'zh-CN': '内置工具定义', 'zh-TW': '內建工具定義', en: 'Built-in Tools' },
+    'evo.type.mcp_tools': { 'zh-CN': 'MCP 工具定义', 'zh-TW': 'MCP 工具定義', en: 'MCP Tools' },
+    'evo.type.rules': { 'zh-CN': '规则与约束', 'zh-TW': '規則與約束', en: 'Rules' },
+    'evo.type.skills': { 'zh-CN': 'Skills 技能', 'zh-TW': 'Skills 技能', en: 'Skills' },
+    'evo.type.subagents': { 'zh-CN': '子代理定义', 'zh-TW': '子代理定義', en: 'Subagents' },
+    'evo.type.chat_messages': { 'zh-CN': '对话与工具消息', 'zh-TW': '對話與工具訊息', en: 'Chat & Tool Messages' },
+    'evo.type.workflows': { 'zh-CN': '工作流定义', 'zh-TW': '工作流定義', en: 'Workflows' },
+    'evo.type.plugins': { 'zh-CN': '插件注入', 'zh-TW': '外掛注入', en: 'Plugins' },
+    'evo.type.flows': { 'zh-CN': '流程编排', 'zh-TW': '流程編排', en: 'Flows' },
+    'evo.type.other': { 'zh-CN': '其他上下文', 'zh-TW': '其他上下文', en: 'Other Context' },
+    'evo.src.system': { 'zh-CN': '系统', 'zh-TW': '系統', en: 'SYS' },
+    'evo.src.user': { 'zh-CN': '用户', 'zh-TW': '使用者', en: 'USR' },
+
+    'evo.cache.prefixHit': { 'zh-CN': '前缀命中', 'zh-TW': '前綴命中', en: 'Prefix Hit' },
+    'evo.cache.boundaryDetail': { 'zh-CN': '缓存复用 {cached} · 新增未缓存 {fresh}', 'zh-TW': '快取複用 {cached} · 新增未快取 {fresh}', en: 'Cached {cached} · Fresh {fresh}' },
+    'evo.cache.sysCached': { 'zh-CN': '系统前缀已缓存', 'zh-TW': '系統前綴已快取', en: 'Sys Prompt Cached' },
+    'evo.cache.breakpoints': { 'zh-CN': '缓存断点', 'zh-TW': '快取斷點', en: 'Breakpoints' },
+    'evo.cache.lastIdx': { 'zh-CN': '缓存边界', 'zh-TW': '快取邊界', en: 'Cache Boundary' },
+    'evo.cache.stableMsg': { 'zh-CN': '稳定前缀位', 'zh-TW': '穩定前綴位', en: 'Stable Prefix' },
+
+    'evo.timeline.title': { 'zh-CN': '📈 逐轮上下文演进', 'zh-TW': '📈 逐輪上下文演進', en: '📈 Turn-by-Turn Evolution' },
+    'evo.leg.cache': { 'zh-CN': '缓存复用', 'zh-TW': '快取複用', en: 'Cached' },
+    'evo.leg.fresh': { 'zh-CN': '新增输入', 'zh-TW': '新增輸入', en: 'Fresh In' },
+    'evo.leg.output': { 'zh-CN': '输出', 'zh-TW': '輸出', en: 'Output' },
+    'evo.leg.compaction': { 'zh-CN': '压缩', 'zh-TW': '壓縮', en: 'Compact' },
+    'evo.chart.empty': { 'zh-CN': '暂无逐轮上下文演进数据。', 'zh-TW': '暫無逐輪上下文演進資料。', en: 'No turn-by-turn evolution data yet.' },
+    'evo.chart.aria': { 'zh-CN': '逐轮上下文构成演进柱状图', 'zh-TW': '逐輪上下文構成演進柱狀圖', en: 'Turn-by-turn context evolution chart' },
+    'evo.chart.budget': { 'zh-CN': '上限', 'zh-TW': '上限', en: 'Limit' },
+    'evo.tip.total': { 'zh-CN': '窗口累计', 'zh-TW': '視窗累計', en: 'Total' },
+    'evo.tip.cache': { 'zh-CN': '缓存复用', 'zh-TW': '快取複用', en: 'Cached' },
+    'evo.tip.fresh': { 'zh-CN': '新增输入', 'zh-TW': '新增輸入', en: 'Fresh' },
+    'evo.tip.output': { 'zh-CN': '本轮输出', 'zh-TW': '本輪輸出', en: 'Output' },
+    'evo.tip.thinking': { 'zh-CN': '含思考', 'zh-TW': '含思考', en: 'thinking' },
+
+    'evo.filter.aria': { 'zh-CN': '演进轮次筛选', 'zh-TW': '演進輪次篩選', en: 'Filter evolution turns' },
+    'evo.filter.all': { 'zh-CN': '全部', 'zh-TW': '全部', en: 'All' },
+    'evo.filter.events': { 'zh-CN': '关键事件', 'zh-TW': '關鍵事件', en: 'Key Events' },
+    'evo.sort.asc': { 'zh-CN': '正序 T1→Tn', 'zh-TW': '正序 T1→Tn', en: 'Order T1→Tn' },
+    'evo.sort.desc': { 'zh-CN': '倒序 Tn→T1', 'zh-TW': '倒序 Tn→T1', en: 'Order Tn→T1' },
+    'evo.turn.empty': { 'zh-CN': '当前会话尚无模型调用记录。', 'zh-TW': '目前工作階段尚無模型呼叫記錄。', en: 'No model calls recorded in this session.' },
+    'evo.turn.noEvents': { 'zh-CN': '当前会话尚未出现压缩、截断、突增或缓存骤降事件。', 'zh-TW': '目前工作階段尚未出現壓縮、截斷、突增或快取驟降事件。', en: 'No compaction, truncation, spike, or cache-drop events detected.' },
+
+    'evo.event.compaction': { 'zh-CN': '✂ 压缩', 'zh-TW': '✂ 壓縮', en: '✂ Compact' },
+    'evo.event.truncTtl': { 'zh-CN': '⚠ 缓存过期截断', 'zh-TW': '⚠ 快取過期截斷', en: '⚠ TTL Trunc' },
+    'evo.event.truncLimit': { 'zh-CN': '⚠ 上限截断', 'zh-TW': '⚠ 上限截斷', en: '⚠ Limit Trunc' },
+    'evo.event.spike': { 'zh-CN': '📈 突增', 'zh-TW': '📈 突增', en: '📈 Spike' },
+    'evo.event.cacheDrop': { 'zh-CN': '↓ 命中骤降', 'zh-TW': '↓ 命中驟降', en: '↓ Cache Drop' },
+    'evo.event.coldStart': { 'zh-CN': '❄ 冷启动', 'zh-TW': '❄ 冷啟動', en: '❄ Cold' },
+    'evo.event.error': { 'zh-CN': '异常', 'zh-TW': '異常', en: 'Error' },
+    'evo.compaction.banner': { 'zh-CN': '✂ T{turn} 触发上下文压缩（已归并 {covered} 步 · 上下文变化 {delta}）', 'zh-TW': '✂ T{turn} 觸發上下文壓縮（已歸併 {covered} 步 · 上下文變化 {delta}）', en: '✂ Compaction at T{turn} ({covered} steps summarized · Δ {delta})' },
+
+    'evo.detail.cacheRead': { 'zh-CN': '缓存复用', 'zh-TW': '快取複用', en: 'Cache Read' },
+    'evo.detail.uncached': { 'zh-CN': '未缓存新增', 'zh-TW': '未快取新增', en: 'Uncached In' },
+    'evo.detail.thinking': { 'zh-CN': '思考输出', 'zh-TW': '思考輸出', en: 'Thinking' },
+    'evo.detail.response': { 'zh-CN': '正文输出', 'zh-TW': '正文輸出', en: 'Response' },
+    'evo.detail.latency': { 'zh-CN': '首字 / 总耗时', 'zh-TW': '首字 / 總耗時', en: 'TTFT / Total' },
+    'evo.detail.speed': { 'zh-CN': '输出速度', 'zh-TW': '輸出速度', en: 'Speed' },
+    'evo.detail.windowPct': { 'zh-CN': '窗口占比', 'zh-TW': '視窗占比', en: 'Window' },
+    'evo.detail.startStep': { 'zh-CN': '起始步', 'zh-TW': '起始步', en: 'Start Step' },
+    'evo.diff.title': { 'zh-CN': '本轮构成变化（对比 T{prev}）', 'zh-TW': '本輪構成變化（對比 T{prev}）', en: 'Composition Diff vs T{prev}' },
+
+    'evo.deep.title': { 'zh-CN': '🔍 本轮消息与 Prompt 明细', 'zh-TW': '🔍 本輪訊息與 Prompt 明細', en: '🔍 Active Turn Messages & Prompt' },
+    'evo.deep.loadBtn': { 'zh-CN': '加载本轮明细', 'zh-TW': '載入本輪明細', en: 'Inspect Messages' },
+    'evo.deep.reloadBtn': { 'zh-CN': '重新拉取', 'zh-TW': '重新拉取', en: 'Reload' },
+    'evo.deep.loading': { 'zh-CN': '拉取中…', 'zh-TW': '拉取中…', en: 'Loading…' },
+    'evo.deep.releaseBtn': { 'zh-CN': '收起释放', 'zh-TW': '收起釋放', en: 'Release' },
+    'evo.deep.hint': { 'zh-CN': '按需单次拉取最新一轮完整送模消息、Prompt 分段与工具 Schema（不后台轮询、不落盘，关闭面板自动释放内存）。', 'zh-TW': '按需單次拉取最新一輪完整送模訊息、Prompt 分段與工具 Schema（不背景輪詢、不落盤，關閉面板自動釋放記憶體）。', en: 'On-demand single fetch of the latest turn messages, prompt sections, and tool schemas (zero polling, never written to disk, freed on close).' },
+    'evo.deep.empty': { 'zh-CN': '未返回最新一轮的详细消息数据。', 'zh-TW': '未回傳最新一輪的詳細訊息資料。', en: 'No detailed messages returned for the latest turn.' },
+    'evo.deep.summary': { 'zh-CN': 'T{turn} · {msgs} 条消息 ({msgTok}) · {secs} 分段 · {tools} 工具', 'zh-TW': 'T{turn} · {msgs} 則訊息 ({msgTok}) · {secs} 分段 · {tools} 工具', en: 'T{turn} · {msgs} msgs ({msgTok}) · {secs} sections · {tools} tools' },
+    'evo.deep.tabsAria': { 'zh-CN': '明细视图切换', 'zh-TW': '明細檢視切換', en: 'Deep inspector subviews' },
+    'evo.deep.tab.messages': { 'zh-CN': '消息序列', 'zh-TW': '訊息序列', en: 'Messages' },
+    'evo.deep.tab.top': { 'zh-CN': '占用排行', 'zh-TW': '占用排行', en: 'Top Hogs' },
+    'evo.deep.tab.sections': { 'zh-CN': 'Prompt 分段', 'zh-TW': 'Prompt 分段', en: 'Sections' },
+    'evo.deep.tab.tools': { 'zh-CN': '工具 Schema', 'zh-TW': '工具 Schema', en: 'Tools' },
+    'evo.deep.noMessages': { 'zh-CN': '该调用未携带消息数组（可能已被裁剪或尚未生成）。', 'zh-TW': '該呼叫未攜帶訊息陣列（可能已被裁剪或尚未產生）。', en: 'No message prompts present on this turn.' },
+    'evo.deep.noSections': { 'zh-CN': '未返回结构化 Prompt 分段。', 'zh-TW': '未回傳結構化 Prompt 分段。', en: 'No structured prompt sections returned.' },
+    'evo.deep.sysPromptOnly': { 'zh-CN': '未返回分段列表，但包含完整系统提示词（{chars} 字符，约 {tok} tokens）。', 'zh-TW': '未回傳分段清單，但包含完整系統提示詞（{chars} 字元，約 {tok} tokens）。', en: 'No per-section list; raw system prompt is {chars} chars (~{tok} tokens).' },
+    'evo.deep.noTools': { 'zh-CN': '本轮未挂载工具定义。', 'zh-TW': '本輪未掛載工具定義。', en: 'No tool definitions attached.' },
+    'evo.deep.cacheBp': { 'zh-CN': '缓存断点', 'zh-TW': '快取斷點', en: 'Cache BP' },
+    'evo.deep.toolErr': { 'zh-CN': '工具错误', 'zh-TW': '工具錯誤', en: 'Tool Err' },
+    'evo.deep.dynamic': { 'zh-CN': '动态注入', 'zh-TW': '動態注入', en: 'Dynamic' },
+    'evo.deep.emptyMsg': { 'zh-CN': '（空文本消息）', 'zh-TW': '（空文字訊息）', en: '(empty text)' },
+
+    'evo.role.user': { 'zh-CN': 'USER', 'zh-TW': 'USER', en: 'USER' },
+    'evo.role.assistant': { 'zh-CN': 'MODEL', 'zh-TW': 'MODEL', en: 'MODEL' },
+    'evo.role.tool': { 'zh-CN': 'TOOL', 'zh-TW': 'TOOL', en: 'TOOL' },
+    'evo.role.system': { 'zh-CN': 'SYS', 'zh-TW': 'SYS', en: 'SYS' },
+    'evo.role.context': { 'zh-CN': 'CTX', 'zh-TW': 'CTX', en: 'CTX' },
+    'evo.role.other': { 'zh-CN': 'OTHER', 'zh-TW': 'OTHER', en: 'OTHER' },
 
     // 分页 1: 当前会话与版本同步提示
     'versionSync.mismatch': { 'zh-CN': '⚠️ 检测到官方 Antigravity 已更新至 v{officialVer}（当前哈基米基于 v{hakimiVer}）。如需同步新版底座，请运行：bash ./build-hakimi.sh', 'zh-TW': '⚠️ 偵測到官方 Antigravity 已更新至 v{officialVer}（目前哈基米基於 v{hakimiVer}）。如需同步新版底座，請執行：bash ./build-hakimi.sh', en: '⚠️ Official Antigravity updated to v{officialVer} (Hakimi is on v{hakimiVer}). Rebuild with: bash ./build-hakimi.sh' },
@@ -5958,7 +6349,9 @@
         panelEl.style.transformOrigin = 'top right';
       };
 
-      placePanel(el('panel'), 472, el('badge'));
+      const ctxPanelEl = el('panel');
+      const isEvoWide = Boolean(ctxPanelEl?.classList?.contains?.('is-evolution-wide') || ctxPanelEl?.getAttribute?.('class')?.includes?.('is-evolution-wide'));
+      placePanel(ctxPanelEl, isEvoWide ? 640 : 472, el('badge'));
       placePanel(el('panel-tokens'), 730, el('badge-tokens'));
       placePanel(el('overflow-menu'), 220, el('badge-overflow'));
       positionColorPickerPopover();
@@ -6065,7 +6458,9 @@
       syncHostStackingElevation(true);
       positionFloatingPanels();
       applyContextViewVisibility?.();
-      if (activeContextTab === 'speed' && !isContextSettingsView) {
+      if (activeContextTab === 'evolution' && !isContextSettingsView) {
+        void fetchFullEvolutionTimeline?.(false);
+      } else if (activeContextTab === 'speed' && !isContextSettingsView) {
         renderSpeedComparisonTab?.();
       }
       if (isContextSettingsView) {
@@ -6088,6 +6483,7 @@
       bCache?.setAttribute('aria-expanded', 'false');
       bTokens.setAttribute('aria-expanded', 'false');
       closeColorPicker(true);
+      releaseDeepContextMemory?.(false);
       syncHostStackingElevation(false);
     }
   }
@@ -14131,9 +14527,11 @@
   // 模块 3: 上下文面板分页、配置视图、重启确认与速度对比
   // =========================================================================
   const btnTabSession = el('tab-ctx-session');
+  const btnTabEvolution = el('tab-ctx-evolution');
   const btnTabSpeed = el('tab-ctx-speed');
   const btnTabSettings = el('tab-ctx-settings');
   const paneSession = el('pane-ctx-session');
+  const paneEvolution = el('pane-ctx-evolution');
   const paneSpeed = el('pane-ctx-speed');
   const paneSettings = el('pane-ctx-settings');
   const ctxTabsBar = el('ctx-tabs-bar');
@@ -14155,7 +14553,7 @@
   let activeContextTab = 'session';
   try {
     const savedTab = localStorage?.getItem(CTX_ACTIVE_TAB_KEY);
-    if (savedTab === 'session' || savedTab === 'speed' || savedTab === 'settings') {
+    if (savedTab === 'session' || savedTab === 'evolution' || savedTab === 'speed' || savedTab === 'settings') {
       activeContextTab = savedTab;
     }
   } catch {}
@@ -14439,15 +14837,23 @@
     if (ctxTabsBar) ctxTabsBar.hidden = false;
     if (paneSettings) paneSettings.hidden = activeContextTab !== 'settings';
     if (paneSession) paneSession.hidden = activeContextTab !== 'session';
+    if (paneEvolution) paneEvolution.hidden = activeContextTab !== 'evolution';
     if (paneSpeed) paneSpeed.hidden = activeContextTab !== 'speed';
 
     setPillActive(btnTabSession, activeContextTab === 'session');
+    setPillActive(btnTabEvolution, activeContextTab === 'evolution');
     setPillActive(btnTabSpeed, activeContextTab === 'speed');
     setPillActive(btnTabSettings, activeContextTab === 'settings');
     btnTabSession?.setAttribute('aria-selected', String(activeContextTab === 'session'));
+    btnTabEvolution?.setAttribute('aria-selected', String(activeContextTab === 'evolution'));
     btnTabSpeed?.setAttribute('aria-selected', String(activeContextTab === 'speed'));
     btnTabSettings?.setAttribute('aria-selected', String(activeContextTab === 'settings'));
-    if (!el('panel')?.hidden) {
+    const ctxPanelEl = el('panel');
+    if (ctxPanelEl) {
+      if (activeContextTab === 'evolution') addClass(ctxPanelEl, 'is-evolution-wide');
+      else removeClass(ctxPanelEl, 'is-evolution-wide');
+    }
+    if (!ctxPanelEl?.hidden) {
       el('badge-cache')?.setAttribute('aria-expanded', String(activeContextTab === 'session'));
     }
   }
@@ -14455,7 +14861,7 @@
   let prevTabBeforeSettings = 'session';
 
   function switchContextTab(tabName) {
-    if (tabName !== 'session' && tabName !== 'speed' && tabName !== 'settings') return;
+    if (tabName !== 'session' && tabName !== 'evolution' && tabName !== 'speed' && tabName !== 'settings') return;
     if (activeContextTab !== 'settings') {
       prevTabBeforeSettings = activeContextTab;
     }
@@ -14463,7 +14869,9 @@
     isContextSettingsView = tabName === 'settings';
     try { localStorage?.setItem(CTX_ACTIVE_TAB_KEY, tabName); } catch {}
     applyContextViewVisibility();
-    if (tabName === 'speed') {
+    if (tabName === 'evolution') {
+      void fetchFullEvolutionTimeline?.(false);
+    } else if (tabName === 'speed') {
       renderSpeedComparisonTab();
     } else if (tabName === 'settings') {
       renderSshRemoteContextBanners();
@@ -14487,6 +14895,7 @@
   }
 
   btnTabSession?.addEventListener('click', () => switchContextTab('session'));
+  btnTabEvolution?.addEventListener('click', () => switchContextTab('evolution'));
   btnTabSpeed?.addEventListener('click', () => switchContextTab('speed'));
   btnTabSettings?.addEventListener('click', () => switchContextTab('settings'));
 
@@ -14968,6 +15377,1432 @@
   bindSpeedFilterGroup(SPEED_ORIGIN_MAP, v => { speedOriginFilter = v; });
   bindSpeedFilterGroup(SPEED_METRIC_MAP, v => { speedMetric = v; });
 
+  // =========================================================================
+  // 模块: 上下文构成树、逐轮演进视图与按需消息明细检查器（对标 DeepSeek Harness）
+  // =========================================================================
+  const EVO_TYPE_COLORS = {
+    system_prompt: '#3b82f6',
+    rules: '#8b5cf6',
+    workflows: '#a855f7',
+    skills: '#ec4899',
+    subagents: '#f43f5e',
+    plugins: '#d946ef',
+    flows: '#6366f1',
+    tools: '#10b981',
+    mcp_tools: '#06b6d4',
+    chat_messages: '#f59e0b',
+    other: '#64748b'
+  };
+
+  const EVO_ROLE_META = {
+    user: { labelKey: 'evo.role.user', cls: 'is-user' },
+    assistant: { labelKey: 'evo.role.assistant', cls: 'is-assistant' },
+    tool: { labelKey: 'evo.role.tool', cls: 'is-tool' },
+    system: { labelKey: 'evo.role.system', cls: 'is-system' },
+    developer: { labelKey: 'evo.role.system', cls: 'is-system' },
+    context: { labelKey: 'evo.role.context', cls: 'is-context' },
+    other: { labelKey: 'evo.role.other', cls: 'is-other' }
+  };
+
+  const MAX_EVO_SNAPSHOT_ENTRIES = 160;
+  const evoState = {
+    route: null,
+    rawRows: [],
+    breakdownSnapshots: new Map(),
+    timeline: null,
+    selectedTurnIndex: null,
+    filterMode: 'all', // 'all' | 'events'
+    sortOrder: 'asc',  // 'asc' | 'desc'
+    loading: false,
+    error: '',
+    lastFetchedCount: -1,
+    lastFetchedAt: 0,
+    fetchController: null,
+    deepSnapshot: null,
+    deepTurnIndex: null,
+    deepLoading: false,
+    deepError: '',
+    deepTab: 'messages', // 'messages' | 'top' | 'sections' | 'tools'
+    deepController: null
+  };
+
+  function getEvoTypeColor(type) {
+    return EVO_TYPE_COLORS[type] || EVO_TYPE_COLORS.other;
+  }
+
+  function getEvoTypeLabel(type, fallbackName) {
+    const key = `evo.type.${type || 'other'}`;
+    const localized = t(key);
+    if (localized && localized !== key) return localized;
+    return fallbackName || String(type || 'Other');
+  }
+
+  function formatEvoChildDisplayName(rawName) {
+    const s = String(rawName || '').trim();
+    if (s.startsWith('CORTEX_STEP_TYPE_')) return s.slice('CORTEX_STEP_TYPE_'.length);
+    return s;
+  }
+
+  function formatEvoSignedTokens(val) {
+    if (val == null || !Number.isFinite(Number(val))) return '—';
+    const n = Number(val);
+    if (n === 0) return '±0';
+    return (n > 0 ? '+' : '-') + short(Math.abs(n));
+  }
+
+  function formatEvoTimeClock(isoStr) {
+    if (!isoStr) return '';
+    try {
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return '';
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    } catch {
+      return '';
+    }
+  }
+
+  function makeDomEl(tag, cls, text) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function clearNodeChildren(node) {
+    if (!node) return;
+    if (typeof node.replaceChildren === 'function') {
+      node.replaceChildren();
+    } else {
+      node.textContent = '';
+    }
+  }
+
+  function getRowCallIdSafe(row, idx) {
+    const cm = row?.chatModel || {};
+    const usage = (cm.retryInfos || []).at(-1)?.usage || cm.usage || {};
+    return String(usage.responseId || usage.messageId || row?.callId || row?.executionId || `idx-${idx}`);
+  }
+
+  function storeBreakdownSnapshot(row, idx) {
+    if (!row || typeof parseTokenBreakdown !== 'function') return null;
+    const parsed = parseTokenBreakdown(row);
+    if (!parsed) return null;
+    const key = getRowCallIdSafe(row, idx);
+    if (evoState.breakdownSnapshots.has(key)) evoState.breakdownSnapshots.delete(key);
+    evoState.breakdownSnapshots.set(key, parsed);
+    if (Number.isFinite(idx) && idx >= 0) {
+      evoState.breakdownSnapshots.set(idx, parsed);
+    }
+    while (evoState.breakdownSnapshots.size > MAX_EVO_SNAPSHOT_ENTRIES) {
+      const oldest = evoState.breakdownSnapshots.keys().next().value;
+      if (oldest === undefined) break;
+      evoState.breakdownSnapshots.delete(oldest);
+    }
+    return parsed;
+  }
+
+  function captureLiveGeneratorRowsForInspector(offset, rows) {
+    if (!Array.isArray(rows) || !rows.length) return;
+    const baseOffset = Math.max(0, Number(offset) || 0);
+    for (let i = 0; i < rows.length; i++) {
+      const absIdx = baseOffset + i;
+      const row = rows[i];
+      if (!row) continue;
+      storeBreakdownSnapshot(row, absIdx);
+      if (evoState.rawRows.length > 0 && absIdx <= evoState.rawRows.length) {
+        evoState.rawRows[absIdx] = row;
+      }
+    }
+    if (evoState.rawRows.length > 0) {
+      rebuildEvolutionTimeline();
+      if (!el('panel')?.hidden && activeContextTab === 'evolution') {
+        renderContextEvolutionTab();
+      }
+    }
+  }
+
+  function releaseDeepContextMemory(rerender = false) {
+    if (evoState.deepController) {
+      try { evoState.deepController.abort(); } catch {}
+      evoState.deepController = null;
+    }
+    evoState.deepSnapshot = null;
+    evoState.deepTurnIndex = null;
+    evoState.deepLoading = false;
+    evoState.deepError = '';
+    if (rerender && !el('panel')?.hidden && activeContextTab === 'evolution') {
+      renderDeepInspectorSection();
+    }
+  }
+
+  function resetContextInspectorSession(nextRoute = null) {
+    if (evoState.fetchController) {
+      try { evoState.fetchController.abort(); } catch {}
+      evoState.fetchController = null;
+    }
+    releaseDeepContextMemory(false);
+    evoState.route = nextRoute;
+    evoState.rawRows = [];
+    evoState.breakdownSnapshots.clear();
+    evoState.timeline = null;
+    evoState.selectedTurnIndex = null;
+    evoState.loading = false;
+    evoState.error = '';
+    evoState.lastFetchedCount = -1;
+    evoState.lastFetchedAt = 0;
+  }
+
+  function rebuildEvolutionTimeline() {
+    if (typeof buildContextEvolutionTimeline !== 'function') {
+      evoState.timeline = null;
+      return null;
+    }
+    evoState.timeline = buildContextEvolutionTimeline(evoState.rawRows, {
+      cascadeModelConfigs: state.cascadeModelConfigs || [],
+      breakdownSnapshots: evoState.breakdownSnapshots
+    });
+    const total = evoState.timeline?.turns?.length || 0;
+    if (total > 0) {
+      if (!evoState.selectedTurnIndex || evoState.selectedTurnIndex > total) {
+        evoState.selectedTurnIndex = total;
+      }
+    } else {
+      evoState.selectedTurnIndex = null;
+    }
+    return evoState.timeline;
+  }
+
+  async function fetchFullEvolutionTimeline(force = false) {
+    const id = state.route || route();
+    if (!id) {
+      evoState.rawRows = [];
+      evoState.timeline = null;
+      evoState.error = '';
+      evoState.loading = false;
+      renderContextEvolutionTab();
+      return;
+    }
+    if (evoState.route !== id) {
+      resetContextInspectorSession(id);
+    }
+    const now = Date.now();
+    if (!force && evoState.rawRows.length > 0 && evoState.lastFetchedCount === state.count && (now - evoState.lastFetchedAt) < 4000) {
+      rebuildEvolutionTimeline();
+      renderContextEvolutionTab();
+      return;
+    }
+
+    if (evoState.fetchController) {
+      try { evoState.fetchController.abort(); } catch {}
+    }
+    const controller = new AbortController();
+    evoState.fetchController = controller;
+    const gen = state.generation;
+    evoState.loading = true;
+    evoState.error = '';
+    renderContextEvolutionTab();
+
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const csrf = getHostCsrfToken();
+      if (!csrf) throw new Error(t('evo.err.noCsrf'));
+      const collected = [];
+      let offset = 0;
+      const maxPages = 30;
+      for (let page = 0; page < maxPages; page++) {
+        const res = await fetch('/exa.language_server_pb.LanguageServerService/GetCascadeTrajectoryGeneratorMetadata', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Connect-Protocol-Version': '1',
+            'x-codeium-csrf-token': csrf
+          },
+          body: JSON.stringify({
+            cascadeId: id,
+            generatorMetadataOffset: offset,
+            includeMessages: false
+          }),
+          signal: controller.signal
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (gen !== state.generation || state.disposed) return;
+        const batch = Array.isArray(data?.generatorMetadata) ? data.generatorMetadata : [];
+        if (!batch.length) break;
+        for (let i = 0; i < batch.length; i++) {
+          const absIdx = offset + i;
+          collected[absIdx] = batch[i];
+          storeBreakdownSnapshot(batch[i], absIdx);
+        }
+        offset += batch.length;
+        // 若未达到已知末尾继续分页，避免因服务端字节预算截断导致漏拉
+        if (state.count > 0 && offset >= state.count) break;
+        if (batch.length < 2 && offset >= collected.length && state.count <= offset) break;
+      }
+      evoState.rawRows = collected;
+      evoState.lastFetchedCount = Math.max(state.count || 0, collected.length);
+      evoState.lastFetchedAt = Date.now();
+      rebuildEvolutionTimeline();
+    } catch (err) {
+      if (gen !== state.generation || state.disposed) return;
+      if (err?.name !== 'AbortError') {
+        evoState.error = err?.message || String(err);
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (evoState.fetchController === controller) evoState.fetchController = null;
+      if (gen === state.generation && !state.disposed) {
+        evoState.loading = false;
+        renderContextEvolutionTab();
+      }
+    }
+  }
+
+  async function fetchDeepContextMessages() {
+    const id = state.route || route();
+    if (!id) return;
+    if (evoState.deepController) {
+      try { evoState.deepController.abort(); } catch {}
+    }
+    const controller = new AbortController();
+    evoState.deepController = controller;
+    const gen = state.generation;
+    evoState.deepLoading = true;
+    evoState.deepError = '';
+    renderDeepInspectorSection();
+
+    const timeout = setTimeout(() => controller.abort(), 18000);
+    try {
+      const csrf = getHostCsrfToken();
+      if (!csrf) throw new Error(t('evo.err.noCsrf'));
+      const targetOffset = Math.max(0, (evoState.rawRows.length || state.count || 1) - 1);
+      const res = await fetch('/exa.language_server_pb.LanguageServerService/GetCascadeTrajectoryGeneratorMetadata', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Connect-Protocol-Version': '1',
+          'x-codeium-csrf-token': csrf
+        },
+        body: JSON.stringify({
+          cascadeId: id,
+          generatorMetadataOffset: targetOffset,
+          includeMessages: true
+        }),
+        signal: controller.signal
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (gen !== state.generation || state.disposed) return;
+      const rows = Array.isArray(data?.generatorMetadata) ? data.generatorMetadata : [];
+      let picked = null;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i]?.chatModel) {
+          picked = rows[i];
+          storeBreakdownSnapshot(rows[i], targetOffset + i);
+          break;
+        }
+      }
+      if (!picked || typeof parseDeepContextSnapshot !== 'function') {
+        throw new Error(t('evo.deep.empty'));
+      }
+      evoState.deepSnapshot = parseDeepContextSnapshot(picked);
+      evoState.deepTurnIndex = evoState.timeline?.summary?.totalTurns || (targetOffset + rows.length);
+      if (evoState.deepSnapshot?.tokenBreakdown && evoState.rawRows.length) {
+        rebuildEvolutionTimeline();
+      }
+    } catch (err) {
+      if (gen !== state.generation || state.disposed) return;
+      if (err?.name !== 'AbortError') {
+        evoState.deepError = err?.message || String(err);
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (evoState.deepController === controller) evoState.deepController = null;
+      if (gen === state.generation && !state.disposed) {
+        evoState.deepLoading = false;
+        renderContextEvolutionTab();
+      }
+    }
+  }
+
+  function renderEvolutionKpiStrip(summary) {
+    const usedEl = el('evo-kpi-used');
+    const turnsEl = el('evo-kpi-turns');
+    const cacheEl = el('evo-kpi-cache');
+    const eventsEl = el('evo-kpi-events');
+    if (!summary || !summary.totalTurns) {
+      if (usedEl) usedEl.textContent = '—';
+      if (turnsEl) turnsEl.textContent = '0';
+      if (cacheEl) cacheEl.textContent = '—';
+      if (eventsEl) eventsEl.textContent = '—';
+      return;
+    }
+    const pctStr = summary.latestPercent != null ? ` (${summary.latestPercent.toFixed(1)}%)` : '';
+    const budgetStr = summary.budget ? ` / ${short(summary.budget)}` : '';
+    if (usedEl) usedEl.textContent = `${short(summary.latestContextTokens)}${budgetStr}${pctStr}`;
+    if (turnsEl) {
+      turnsEl.textContent = t('evo.kpi.turnsVal', {
+        n: summary.totalTurns,
+        peak: short(summary.peakContextTokens)
+      });
+    }
+    if (cacheEl) {
+      cacheEl.textContent = summary.sessionCacheHitRate != null
+        ? `${summary.sessionCacheHitRate.toFixed(1)}%`
+        : '—';
+    }
+    if (eventsEl) {
+      const parts = [];
+      if (summary.compactionCount > 0) parts.push(t('evo.kpi.compactions', { n: summary.compactionCount }));
+      if (summary.truncationCount > 0) parts.push(t('evo.kpi.truncations', { n: summary.truncationCount }));
+      if (summary.spikeCount > 0) parts.push(t('evo.kpi.spikes', { n: summary.spikeCount }));
+      if (summary.cacheDropCount > 0) parts.push(t('evo.kpi.cacheDrops', { n: summary.cacheDropCount }));
+      eventsEl.textContent = parts.length ? parts.join(' · ') : t('evo.kpi.clean');
+    }
+  }
+
+  function renderBreakdownSection(summary, selectedTurn) {
+    const emptyEl = el('evo-breakdown-empty');
+    const bodyEl = el('evo-breakdown-body');
+    const metaEl = el('evo-breakdown-meta');
+    const barEl = el('evo-comp-bar');
+    const legendEl = el('evo-comp-legend');
+    const cacheStripEl = el('evo-cache-boundary-strip');
+    const treeEl = el('evo-comp-tree');
+    if (!bodyEl || !barEl || !legendEl || !treeEl) return;
+
+    const activeTurn = (selectedTurn && selectedTurn.tokenBreakdown)
+      ? selectedTurn
+      : (summary?.latestTurn?.tokenBreakdown ? summary.latestTurn : null);
+    const bd = activeTurn?.tokenBreakdown || summary?.latestBreakdown || null;
+    const diffMap = new Map();
+    if (activeTurn?.breakdownDiff?.groups) {
+      for (const dg of activeTurn.breakdownDiff.groups) diffMap.set(dg.key, dg);
+    }
+
+    if (!bd || !Array.isArray(bd.groups) || !bd.groups.length) {
+      if (emptyEl) emptyEl.hidden = false;
+      bodyEl.hidden = true;
+      if (metaEl) metaEl.textContent = '';
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+    bodyEl.hidden = false;
+
+    const budget = activeTurn?.maxContextTokens || summary?.budget || 0;
+    const denom = budget > bd.totalTokens ? budget : bd.totalTokens;
+    const turnTag = activeTurn ? `T${activeTurn.turnIndex}` : (summary?.latestBreakdownTurn ? `T${summary.latestBreakdownTurn}` : '');
+    if (metaEl) {
+      const budgetNote = budget > 0 ? ` / ${short(budget)}` : '';
+      metaEl.textContent = `${turnTag ? turnTag + ' · ' : ''}${short(bd.totalTokens)}${budgetNote}`;
+    }
+
+    // 1. 多段堆叠构成条
+    clearNodeChildren(barEl);
+    for (const g of bd.groups) {
+      const seg = makeDomEl('div', 'ce-comp-seg');
+      if (!seg) continue;
+      const pctOfBar = denom > 0 ? Math.max(0.8, (g.numTokens / denom) * 100) : g.pct;
+      seg.style.width = `${pctOfBar.toFixed(2)}%`;
+      seg.style.backgroundColor = getEvoTypeColor(g.type);
+      const label = getEvoTypeLabel(g.type, g.name);
+      seg.title = `${label}: ${fmt(g.numTokens)} tok (${g.pct}%)`;
+      barEl.appendChild(seg);
+    }
+    if (budget > bd.totalTokens) {
+      const freeTokens = budget - bd.totalTokens;
+      const freeSeg = makeDomEl('div', 'ce-comp-seg is-free');
+      if (freeSeg) {
+        freeSeg.style.width = `${((freeTokens / denom) * 100).toFixed(2)}%`;
+        freeSeg.title = `${t('evo.breakdown.free')}: ${fmt(freeTokens)} tok (${((freeTokens / budget) * 100).toFixed(1)}%)`;
+        barEl.appendChild(freeSeg);
+      }
+    }
+
+    // 2. 图例胶囊
+    clearNodeChildren(legendEl);
+    for (const g of bd.groups) {
+      const pill = makeDomEl('span', 'ce-legend-pill');
+      if (!pill) continue;
+      const dot = makeDomEl('span', 'ce-dot');
+      if (dot) dot.style.backgroundColor = getEvoTypeColor(g.type);
+      const lbl = makeDomEl('span', 'ce-legend-name', getEvoTypeLabel(g.type, g.name));
+      const val = makeDomEl('span', 'ce-legend-val', `${short(g.numTokens)} (${g.pct}%)`);
+      if (dot) pill.appendChild(dot);
+      if (lbl) pill.appendChild(lbl);
+      if (val) pill.appendChild(val);
+      legendEl.appendChild(pill);
+    }
+
+    // 3. KV Cache 前缀边界条
+    if (cacheStripEl) {
+      clearNodeChildren(cacheStripEl);
+      const cb = activeTurn ? {
+        cacheReadTokens: activeTurn.cacheRead,
+        uncachedTokens: activeTurn.uncachedInput,
+        totalInputTokens: activeTurn.totalInput,
+        hitRate: activeTurn.cacheHitRate,
+        level: activeTurn.cacheLevel,
+        hasSystemPromptCache: activeTurn.hasSystemPromptCache,
+        cacheBreakpointIndices: activeTurn.cacheBreakpointIndices,
+        latestStableMessageIndex: activeTurn.latestStableMessageIndex,
+        lastCacheIndex: activeTurn.lastCacheIndex
+      } : summary?.latestCacheBoundary;
+
+      if (cb && cb.totalInputTokens > 0) {
+        cacheStripEl.hidden = false;
+        const left = makeDomEl('div', 'ce-cache-boundary-left');
+        const hitTag = makeDomEl(
+          'span',
+          `ce-cache-pill is-${cb.level || 'good'}`,
+          `${t('evo.cache.prefixHit')} ${cb.hitRate != null ? cb.hitRate.toFixed(1) + '%' : '—'}`
+        );
+        const detail = makeDomEl(
+          'span',
+          'ce-cache-boundary-detail',
+          t('evo.cache.boundaryDetail', {
+            cached: short(cb.cacheReadTokens),
+            fresh: short(cb.uncachedTokens)
+          })
+        );
+        if (left) {
+          if (hitTag) left.appendChild(hitTag);
+          if (detail) left.appendChild(detail);
+          cacheStripEl.appendChild(left);
+        }
+
+        const right = makeDomEl('div', 'ce-cache-boundary-right');
+        const metaParts = [];
+        if (cb.hasSystemPromptCache) metaParts.push(t('evo.cache.sysCached'));
+        if (Array.isArray(cb.cacheBreakpointIndices) && cb.cacheBreakpointIndices.length) {
+          metaParts.push(`${t('evo.cache.breakpoints')} #${cb.cacheBreakpointIndices.join(', #')}`);
+        } else if (cb.lastCacheIndex != null) {
+          metaParts.push(`${t('evo.cache.lastIdx')} #${cb.lastCacheIndex}`);
+        }
+        if (cb.latestStableMessageIndex != null && cb.latestStableMessageIndex >= 0) {
+          metaParts.push(`${t('evo.cache.stableMsg')} #${cb.latestStableMessageIndex}`);
+        }
+        if (right && metaParts.length) {
+          right.textContent = metaParts.join(' · ');
+          cacheStripEl.appendChild(right);
+        }
+      } else {
+        cacheStripEl.hidden = true;
+      }
+    }
+
+    // 4. 可折叠构成树（使用原生 <details>/<summary>）
+    clearNodeChildren(treeEl);
+    for (const g of bd.groups) {
+      const color = getEvoTypeColor(g.type);
+      const hasChildren = Array.isArray(g.children) && g.children.length > 0;
+      const gDiff = diffMap.get(g.key);
+      const label = getEvoTypeLabel(g.type, g.name);
+
+      const buildRowContent = (container) => {
+        const left = makeDomEl('div', 'ce-tree-left');
+        const dot = makeDomEl('span', 'ce-dot');
+        if (dot) dot.style.backgroundColor = color;
+        const nameEl = makeDomEl('span', 'ce-tree-name', label);
+        if (left) {
+          if (dot) left.appendChild(dot);
+          if (nameEl) left.appendChild(nameEl);
+          if (g.source && g.source !== 'unknown') {
+            const srcBadge = makeDomEl('span', 'ce-tree-src', g.source === 'system' ? t('evo.src.system') : t('evo.src.user'));
+            if (srcBadge) left.appendChild(srcBadge);
+          }
+          if (hasChildren) {
+            const cnt = makeDomEl('span', 'ce-tree-count', `${g.children.length}`);
+            if (cnt) left.appendChild(cnt);
+          }
+          container.appendChild(left);
+        }
+
+        const right = makeDomEl('div', 'ce-tree-right');
+        if (right) {
+          if (gDiff && gDiff.delta !== 0) {
+            const dEl = makeDomEl('span', `ce-delta-chip ${gDiff.delta > 0 ? 'is-up' : 'is-down'}`, formatEvoSignedTokens(gDiff.delta));
+            if (dEl) right.appendChild(dEl);
+          }
+          const track = makeDomEl('span', 'ce-mini-track');
+          const fill = makeDomEl('span', 'ce-mini-fill');
+          if (fill) {
+            fill.style.width = `${Math.max(2, Math.min(100, g.pct))}%`;
+            fill.style.backgroundColor = color;
+          }
+          if (track && fill) {
+            track.appendChild(fill);
+            right.appendChild(track);
+          }
+          const val = makeDomEl('span', 'ce-tree-val', `${short(g.numTokens)}`);
+          const pct = makeDomEl('span', 'ce-tree-pct', `${g.pct}%`);
+          if (val) right.appendChild(val);
+          if (pct) right.appendChild(pct);
+          container.appendChild(right);
+        }
+      };
+
+      if (hasChildren) {
+        const details = makeDomEl('details', 'ce-tree-details');
+        const summaryEl = makeDomEl('summary', 'ce-tree-summary');
+        const childrenWrap = makeDomEl('div', 'ce-tree-children');
+        if (!details || !summaryEl || !childrenWrap) continue;
+        // 默认展开 Chat Messages 与 MCP Tools，方便一眼看清大头
+        if (g.type === 'chat_messages' || g.type === 'mcp_tools') {
+          details.open = true;
+        }
+        buildRowContent(summaryEl);
+        details.appendChild(summaryEl);
+
+        const childDiffMap = new Map((gDiff?.childrenDiff || []).map(cd => [cd.key, cd]));
+        for (const ch of g.children) {
+          const chRow = makeDomEl('div', 'ce-tree-child-row');
+          if (!chRow) continue;
+          const cLeft = makeDomEl('div', 'ce-tree-child-left');
+          const cName = makeDomEl('span', 'ce-tree-child-name', formatEvoChildDisplayName(ch.name));
+          if (cName) cName.title = ch.name;
+          if (cLeft && cName) {
+            cLeft.appendChild(cName);
+            chRow.appendChild(cLeft);
+          }
+          const cRight = makeDomEl('div', 'ce-tree-right');
+          if (cRight) {
+            const cDiff = childDiffMap.get(ch.key);
+            if (cDiff && cDiff.delta !== 0) {
+              const cdEl = makeDomEl('span', `ce-delta-chip ${cDiff.delta > 0 ? 'is-up' : 'is-down'}`, formatEvoSignedTokens(cDiff.delta));
+              if (cdEl) cRight.appendChild(cdEl);
+            }
+            const cTrack = makeDomEl('span', 'ce-mini-track is-sub');
+            const cFill = makeDomEl('span', 'ce-mini-fill');
+            const relPct = g.numTokens > 0 ? Math.min(100, (ch.numTokens / g.numTokens) * 100) : ch.pct;
+            if (cFill) {
+              cFill.style.width = `${Math.max(2, relPct)}%`;
+              cFill.style.backgroundColor = color;
+              cFill.style.opacity = '0.78';
+            }
+            if (cTrack && cFill) {
+              cTrack.appendChild(cFill);
+              cRight.appendChild(cTrack);
+            }
+            const cVal = makeDomEl('span', 'ce-tree-val', short(ch.numTokens));
+            const cPct = makeDomEl('span', 'ce-tree-pct', `${ch.pct}%`);
+            if (cVal) cRight.appendChild(cVal);
+            if (cPct) cRight.appendChild(cPct);
+            chRow.appendChild(cRight);
+          }
+          childrenWrap.appendChild(chRow);
+        }
+        details.appendChild(childrenWrap);
+        treeEl.appendChild(details);
+      } else {
+        const leaf = makeDomEl('div', 'ce-tree-leaf');
+        if (!leaf) continue;
+        buildRowContent(leaf);
+        treeEl.appendChild(leaf);
+      }
+    }
+  }
+
+  function renderEvolutionChart(timeline) {
+    const svg = el('evo-chart-svg');
+    const wrap = el('evo-chart-wrap');
+    const emptyEl = el('evo-chart-empty');
+    const tooltip = el('evo-chart-tooltip');
+    const turns = timeline?.turns || [];
+    if (tooltip) tooltip.hidden = true;
+    if (!turns.length) {
+      if (emptyEl) emptyEl.hidden = false;
+      if (wrap) wrap.hidden = true;
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+    if (wrap) wrap.hidden = false;
+    if (!svg || typeof svg.replaceChildren !== 'function') return;
+
+    const width = 588;
+    const height = 152;
+    const padL = 44;
+    const padR = 14;
+    const padT = 18;
+    const padB = 22;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+
+    const peak = Math.max(...turns.map(tr => tr.totalContext || 0), 1000);
+    const budget = timeline?.summary?.budget || 0;
+    const yMax = budget > 0 && peak >= budget * 0.55 ? Math.max(peak * 1.08, budget * 1.04) : peak * 1.15;
+
+    const nodes = [];
+    // Y 轴参考网格线
+    [0, 0.5, 1].forEach(ratio => {
+      const y = padT + plotH * (1 - ratio);
+      const val = Math.round(yMax * ratio);
+      const grid = createSvgEl('line', {
+        x1: padL, y1: y.toFixed(1), x2: width - padR, y2: y.toFixed(1),
+        stroke: 'var(--ag-border-subtle, rgba(255,255,255,0.08))',
+        'stroke-dasharray': ratio === 0 ? 'none' : '3,3'
+      });
+      const lbl = createSvgEl('text', {
+        x: padL - 6, y: (y + 3).toFixed(1),
+        'text-anchor': 'end',
+        fill: 'var(--ag-text-muted, #8a8a94)',
+        'font-size': '9.5'
+      });
+      if (lbl) lbl.textContent = val === 0 ? '0' : short(val);
+      if (grid) nodes.push(grid);
+      if (lbl) nodes.push(lbl);
+    });
+
+    // 若预算上限在 Y 轴范围内，绘制预算警戒线
+    if (budget > 0 && budget <= yMax) {
+      const by = padT + plotH * (1 - budget / yMax);
+      const bLine = createSvgEl('line', {
+        x1: padL, y1: by.toFixed(1), x2: width - padR, y2: by.toFixed(1),
+        stroke: 'var(--ag-ring-danger, #ef4444)',
+        'stroke-width': '1',
+        'stroke-dasharray': '4,3',
+        opacity: '0.65'
+      });
+      const bTxt = createSvgEl('text', {
+        x: width - padR, y: Math.max(10, by - 3).toFixed(1),
+        'text-anchor': 'end',
+        fill: 'var(--ag-ring-danger, #ef4444)',
+        'font-size': '8.5',
+        opacity: '0.85'
+      });
+      if (bTxt) bTxt.textContent = `${t('evo.chart.budget')} ${short(budget)}`;
+      if (bLine) nodes.push(bLine);
+      if (bTxt) nodes.push(bTxt);
+    }
+
+    const n = turns.length;
+    const stepW = plotW / Math.max(n, 1);
+    const barW = Math.max(5, Math.min(28, stepW * 0.66));
+    const labelEvery = n <= 12 ? 1 : Math.ceil(n / 10);
+
+    turns.forEach((tr, idx) => {
+      const cx = padL + idx * stepW + stepW / 2;
+      const bx = cx - barW / 2;
+      const baseY = padT + plotH;
+
+      // Compaction 分隔竖线（位于发生压缩轮次的左侧）
+      if (tr.isCompaction) {
+        const mx = padL + idx * stepW;
+        const cLine = createSvgEl('line', {
+          x1: mx.toFixed(1), y1: padT - 4, x2: mx.toFixed(1), y2: baseY,
+          stroke: '#ec4899',
+          'stroke-width': '1.25',
+          'stroke-dasharray': '3,2'
+        });
+        const cTag = createSvgEl('text', {
+          x: (mx + 2).toFixed(1), y: padT - 5,
+          fill: '#ec4899',
+          'font-size': '8.5',
+          'font-weight': '600'
+        });
+        if (cTag) cTag.textContent = '✂';
+        if (cLine) nodes.push(cLine);
+        if (cTag) nodes.push(cTag);
+      }
+
+      const grp = createSvgEl('g', { style: 'cursor:pointer' });
+      const isSelected = tr.turnIndex === evoState.selectedTurnIndex;
+
+      const hitRect = createSvgEl('rect', {
+        x: (padL + idx * stepW).toFixed(1),
+        y: padT,
+        width: stepW.toFixed(1),
+        height: plotH,
+        fill: isSelected ? 'rgba(56,189,248,0.10)' : 'transparent',
+        rx: '3'
+      });
+      if (hitRect && grp) grp.appendChild(hitRect);
+
+      const hCache = tr.cacheRead > 0 ? Math.max(1.5, (tr.cacheRead / yMax) * plotH) : 0;
+      const hUncached = tr.uncachedInput > 0 ? Math.max(1.5, (tr.uncachedInput / yMax) * plotH) : 0;
+      const hOut = tr.output > 0 ? Math.max(1.5, (tr.output / yMax) * plotH) : 0;
+      const hTotal = Math.min(plotH, hCache + hUncached + hOut);
+
+      let curY = baseY;
+      if (hCache > 0) {
+        const y0 = Math.max(padT, curY - hCache);
+        const r1 = createSvgEl('rect', {
+          x: bx.toFixed(1), y: y0.toFixed(1), width: barW.toFixed(1), height: Math.max(1, curY - y0).toFixed(1),
+          fill: '#10b981', opacity: isSelected ? '1' : '0.86'
+        });
+        if (r1 && grp) grp.appendChild(r1);
+        curY = y0;
+      }
+      if (hUncached > 0) {
+        const y0 = Math.max(padT, curY - hUncached);
+        const r2 = createSvgEl('rect', {
+          x: bx.toFixed(1), y: y0.toFixed(1), width: barW.toFixed(1), height: Math.max(1, curY - y0).toFixed(1),
+          fill: '#6366f1', opacity: isSelected ? '1' : '0.9'
+        });
+        if (r2 && grp) grp.appendChild(r2);
+        curY = y0;
+      }
+      if (hOut > 0) {
+        const y0 = Math.max(padT, curY - hOut);
+        const r3 = createSvgEl('rect', {
+          x: bx.toFixed(1), y: y0.toFixed(1), width: barW.toFixed(1), height: Math.max(1, curY - y0).toFixed(1),
+          fill: '#f59e0b', opacity: isSelected ? '1' : '0.92'
+        });
+        if (r3 && grp) grp.appendChild(r3);
+        curY = y0;
+      }
+
+      if (isSelected && hTotal > 0) {
+        const topY = Math.max(padT, baseY - hTotal);
+        const outline = createSvgEl('rect', {
+          x: (bx - 1.5).toFixed(1), y: (topY - 1.5).toFixed(1),
+          width: (barW + 3).toFixed(1), height: (baseY - topY + 2).toFixed(1),
+          fill: 'none', stroke: 'var(--ag-text-primary, #ececef)', 'stroke-width': '1.2', rx: '2'
+        });
+        if (outline && grp) grp.appendChild(outline);
+      }
+
+      // 异常事件顶部圆点
+      if (tr.isTruncation || tr.isSpike || tr.isCacheDrop || tr.error) {
+        const dotColor = (tr.isTruncation || tr.error) ? '#ef4444' : '#f59e0b';
+        const dotY = Math.max(padT + 3, curY - 5);
+        const evDot = createSvgEl('circle', {
+          cx: cx.toFixed(1), cy: dotY.toFixed(1), r: '2.8', fill: dotColor
+        });
+        if (evDot && grp) grp.appendChild(evDot);
+      }
+
+      // X 轴轮次刻度
+      if (idx === 0 || idx === n - 1 || idx % labelEvery === 0) {
+        const xTxt = createSvgEl('text', {
+          x: cx.toFixed(1), y: (height - 5).toFixed(1),
+          'text-anchor': 'middle',
+          fill: isSelected ? 'var(--ag-text-primary, #ececef)' : 'var(--ag-text-muted, #8a8a94)',
+          'font-size': '9.5',
+          'font-weight': isSelected ? '600' : '400'
+        });
+        if (xTxt) xTxt.textContent = `T${tr.turnIndex}`;
+        if (xTxt && grp) grp.appendChild(xTxt);
+      }
+
+      if (grp) {
+        grp.addEventListener?.('mouseenter', () => {
+          if (!tooltip) return;
+          clearNodeChildren(tooltip);
+          const title = makeDomEl('strong', '', `T${tr.turnIndex} · ${tr.model || t('speed.unknown')}`);
+          const l1 = makeDomEl('div', '', `${t('evo.tip.total')}: ${short(tr.totalContext)} (${formatEvoSignedTokens(tr.deltaContext)})`);
+          const l2 = makeDomEl('div', '', `${t('evo.tip.cache')}: ${short(tr.cacheRead)} / ${t('evo.tip.fresh')}: ${short(tr.uncachedInput)}${tr.cacheHitRate != null ? ` (${tr.cacheHitRate.toFixed(1)}%)` : ''}`);
+          const l3 = makeDomEl('div', '', `${t('evo.tip.output')}: ${short(tr.output)}${tr.thinking > 0 ? ` (${t('evo.tip.thinking')} ${short(tr.thinking)})` : ''}`);
+          if (title) tooltip.appendChild(title);
+          if (l1) tooltip.appendChild(l1);
+          if (l2) tooltip.appendChild(l2);
+          if (l3) tooltip.appendChild(l3);
+          tooltip.hidden = false;
+          if (tooltip.style) {
+            tooltip.style.top = '6px';
+            if (cx > width * 0.55) {
+              tooltip.style.left = '8px';
+              tooltip.style.right = 'auto';
+            } else {
+              tooltip.style.right = '8px';
+              tooltip.style.left = 'auto';
+            }
+          }
+        });
+        grp.addEventListener?.('mouseleave', () => {
+          if (tooltip) tooltip.hidden = true;
+        });
+        grp.addEventListener?.('click', () => {
+          evoState.selectedTurnIndex = tr.turnIndex;
+          renderContextEvolutionTab();
+          const rowEl = el(`evo-turn-row-${tr.turnIndex}`);
+          if (rowEl) {
+            rowEl.open = true;
+            rowEl.scrollIntoView?.({ block: 'nearest' });
+          }
+        });
+        nodes.push(grp);
+      }
+    });
+
+    svg.replaceChildren(...nodes);
+  }
+
+  function buildEventBadges(tr) {
+    const badges = [];
+    if (tr.isCompaction) badges.push({ cls: 'is-compaction', text: t('evo.event.compaction') });
+    if (tr.truncationReason === 'prompt_cache_ttl_expired') badges.push({ cls: 'is-danger', text: t('evo.event.truncTtl') });
+    if (tr.truncationReason === 'max_token_limit') badges.push({ cls: 'is-danger', text: t('evo.event.truncLimit') });
+    if (tr.isSpike) badges.push({ cls: 'is-warn', text: t('evo.event.spike') });
+    if (tr.isCacheDrop) badges.push({ cls: 'is-warn', text: t('evo.event.cacheDrop') });
+    if (tr.isColdStart) badges.push({ cls: 'is-muted', text: t('evo.event.coldStart') });
+    if (tr.error) badges.push({ cls: 'is-danger', text: tr.errorClassification?.badgeText || t('evo.event.error') });
+    return badges;
+  }
+
+  function renderTurnLedger(timeline) {
+    const listEl = el('evo-turn-list');
+    const emptyEl = el('evo-turn-empty');
+    const btnAll = el('evo-filter-all');
+    const btnEvents = el('evo-filter-events');
+    const btnSort = el('evo-sort-toggle');
+    if (!listEl) return;
+
+    const allTurns = timeline?.turns || [];
+    const eventTurns = allTurns.filter(tr => tr.events && tr.events.length > 0 && !(tr.events.length === 1 && tr.events[0] === 'cold_start'));
+    if (btnAll) {
+      btnAll.textContent = `${t('evo.filter.all')} (${allTurns.length})`;
+      setPillActive(btnAll, evoState.filterMode === 'all');
+    }
+    if (btnEvents) {
+      btnEvents.textContent = `${t('evo.filter.events')} (${eventTurns.length})`;
+      setPillActive(btnEvents, evoState.filterMode === 'events');
+    }
+    if (btnSort) {
+      btnSort.textContent = evoState.sortOrder === 'desc' ? t('evo.sort.desc') : t('evo.sort.asc');
+    }
+
+    let visible = evoState.filterMode === 'events' ? eventTurns.slice() : allTurns.slice();
+    if (evoState.sortOrder === 'desc') visible.reverse();
+
+    if (!visible.length) {
+      clearNodeChildren(listEl);
+      if (emptyEl) {
+        emptyEl.textContent = allTurns.length ? t('evo.turn.noEvents') : t('evo.turn.empty');
+        emptyEl.hidden = false;
+      }
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+
+    const scaleDenom = Math.max(timeline?.summary?.peakContextTokens || 1, timeline?.summary?.budget || 0, 1);
+    clearNodeChildren(listEl);
+
+    for (const tr of visible) {
+      // 压缩事件分隔条（按时间正序浏览时突出显示上下文收缩）
+      if (tr.isCompaction) {
+        const divider = makeDomEl(
+          'div',
+          'ce-compaction-divider',
+          t('evo.compaction.banner', {
+            turn: tr.turnIndex,
+            covered: tr.stepsCoveredCount || '—',
+            delta: formatEvoSignedTokens(tr.deltaContext)
+          })
+        );
+        if (divider) listEl.appendChild(divider);
+      }
+
+      const details = makeDomEl('details', `ce-turn-item${tr.turnIndex === evoState.selectedTurnIndex ? ' is-selected' : ''}`);
+      if (!details) continue;
+      details.id = `evo-turn-row-${tr.turnIndex}`;
+      if (tr.turnIndex === evoState.selectedTurnIndex) details.open = true;
+
+      const summaryEl = makeDomEl('summary', 'ce-turn-summary');
+      if (!summaryEl) continue;
+
+      const topRow = makeDomEl('div', 'ce-turn-top');
+      const left = makeDomEl('div', 'ce-turn-left');
+      const idPill = makeDomEl('span', 'ce-turn-id', `T${tr.turnIndex}`);
+      if (left && idPill) left.appendChild(idPill);
+
+      if (tr.minStep != null) {
+        const stepStr = tr.minStep === tr.maxStep ? `Step ${tr.minStep}` : `Step ${tr.minStep}–${tr.maxStep}`;
+        const stEl = makeDomEl('span', 'ce-turn-step', stepStr);
+        if (left && stEl) left.appendChild(stEl);
+      }
+
+      const clockStr = formatEvoTimeClock(tr.createdAt);
+      if (clockStr) {
+        const tmEl = makeDomEl('span', 'ce-turn-clock', clockStr);
+        if (left && tmEl) left.appendChild(tmEl);
+      }
+
+      const badges = buildEventBadges(tr);
+      for (const b of badges) {
+        const bEl = makeDomEl('span', `ce-ev-badge ${b.cls}`, b.text);
+        if (left && bEl) left.appendChild(bEl);
+      }
+
+      const right = makeDomEl('div', 'ce-turn-right');
+      const totEl = makeDomEl('span', 'ce-turn-total', short(tr.totalContext));
+      const deltaEl = makeDomEl(
+        'span',
+        `ce-delta-chip ${tr.deltaContext > 0 ? 'is-up' : (tr.deltaContext < 0 ? 'is-down' : 'is-flat')}`,
+        tr.turnIndex === 1 ? short(tr.totalContext) : formatEvoSignedTokens(tr.deltaContext)
+      );
+      if (right) {
+        if (totEl) right.appendChild(totEl);
+        if (deltaEl) right.appendChild(deltaEl);
+        if (tr.cacheHitRate != null) {
+          const hitEl = makeDomEl('span', `ce-cache-pill is-${tr.cacheLevel || 'good'}`, `${tr.cacheHitRate.toFixed(0)}%`);
+          if (hitEl) right.appendChild(hitEl);
+        }
+      }
+      if (topRow) {
+        if (left) topRow.appendChild(left);
+        if (right) topRow.appendChild(right);
+        summaryEl.appendChild(topRow);
+      }
+
+      // 6px 水平堆叠条
+      const barWrap = makeDomEl('div', 'ce-turn-bar-track');
+      if (barWrap) {
+        const wCache = (tr.cacheRead / scaleDenom) * 100;
+        const wFresh = (tr.uncachedInput / scaleDenom) * 100;
+        const wOut = (tr.output / scaleDenom) * 100;
+        if (wCache > 0) {
+          const s1 = makeDomEl('span', 'ce-turn-bar-seg is-cache');
+          if (s1) { s1.style.width = `${Math.max(0.8, wCache).toFixed(2)}%`; barWrap.appendChild(s1); }
+        }
+        if (wFresh > 0) {
+          const s2 = makeDomEl('span', 'ce-turn-bar-seg is-fresh');
+          if (s2) { s2.style.width = `${Math.max(0.8, wFresh).toFixed(2)}%`; barWrap.appendChild(s2); }
+        }
+        if (wOut > 0) {
+          const s3 = makeDomEl('span', 'ce-turn-bar-seg is-out');
+          if (s3) { s3.style.width = `${Math.max(0.8, wOut).toFixed(2)}%`; barWrap.appendChild(s3); }
+        }
+        summaryEl.appendChild(barWrap);
+      }
+
+      summaryEl.addEventListener?.('click', () => {
+        if (evoState.selectedTurnIndex !== tr.turnIndex) {
+          evoState.selectedTurnIndex = tr.turnIndex;
+          // 同步更新图表选中态和构成树（若该轮有快照）
+          renderEvolutionChart(timeline);
+          if (tr.tokenBreakdown) renderBreakdownSection(timeline.summary, tr);
+        }
+      });
+
+      details.appendChild(summaryEl);
+
+      // 展开详情体
+      const body = makeDomEl('div', 'ce-turn-body');
+      if (body) {
+        const grid = makeDomEl('div', 'ce-turn-grid');
+        const cells = [
+          [t('evo.detail.cacheRead'), fmt(tr.cacheRead)],
+          [t('evo.detail.uncached'), fmt(tr.uncachedInput)],
+          [t('evo.detail.thinking'), fmt(tr.thinking)],
+          [t('evo.detail.response'), fmt(tr.responseTokens)],
+          [t('evo.detail.latency'), tr.speed?.ttft != null ? `${tr.speed.ttft}s / ${tr.speed.duration ?? '—'}s` : '—'],
+          [t('evo.detail.speed'), tr.speed?.tps != null ? `${tr.speed.tps} tok/s` : '—']
+        ];
+        for (const [k, v] of cells) {
+          const cell = makeDomEl('div', 'ce-turn-cell');
+          const kl = makeDomEl('div', 'ce-turn-cell-k', k);
+          const vl = makeDomEl('div', 'ce-turn-cell-v', v);
+          if (cell && kl && vl) {
+            cell.appendChild(kl);
+            cell.appendChild(vl);
+            grid?.appendChild(cell);
+          }
+        }
+        if (grid) body.appendChild(grid);
+
+        const metaLine = [];
+        if (tr.model) metaLine.push(tr.model);
+        if (tr.percent != null) metaLine.push(`${t('evo.detail.windowPct')} ${tr.percent.toFixed(1)}%`);
+        if (tr.startStepIndex != null) metaLine.push(`${t('evo.detail.startStep')} #${tr.startStepIndex}`);
+        if (tr.checkpointIndex != null && tr.checkpointIndex >= 0) {
+          metaLine.push(`Checkpoint #${tr.checkpointIndex}${tr.stepsCoveredCount ? ` (${tr.stepsCoveredCount} steps)` : ''}`);
+        }
+        if (tr.cacheBreakpointIndices.length) {
+          metaLine.push(`${t('evo.cache.breakpoints')} #${tr.cacheBreakpointIndices.join(',#')}`);
+        }
+        if (metaLine.length) {
+          const ml = makeDomEl('div', 'ce-turn-meta-line', metaLine.join(' · '));
+          if (ml) body.appendChild(ml);
+        }
+
+        // 若存在该轮与上一轮的 tokenBreakdown 快照，展示逐轮构成 Diff
+        if (tr.breakdownDiff && tr.breakdownDiff.groups.length) {
+          const diffBox = makeDomEl('div', 'ce-diff-box');
+          const diffHdr = makeDomEl('div', 'ce-diff-hdr', `${t('evo.diff.title', { prev: tr.turnIndex - 1 })} (${formatEvoSignedTokens(tr.breakdownDiff.totalDelta)})`);
+          if (diffBox && diffHdr) {
+            diffBox.appendChild(diffHdr);
+            const diffList = makeDomEl('div', 'ce-diff-list');
+            for (const dg of tr.breakdownDiff.groups.slice(0, 6)) {
+              const row = makeDomEl('div', 'ce-diff-row');
+              const dl = makeDomEl('span', 'ce-diff-name');
+              const dot = makeDomEl('span', 'ce-dot');
+              if (dot) dot.style.backgroundColor = getEvoTypeColor(dg.type);
+              const txt = makeDomEl('span', '', getEvoTypeLabel(dg.type, dg.name));
+              if (dl && dot && txt) { dl.appendChild(dot); dl.appendChild(txt); }
+              const dr = makeDomEl('span', `ce-delta-chip ${dg.delta > 0 ? 'is-up' : 'is-down'}`, formatEvoSignedTokens(dg.delta));
+              if (row && dl && dr) {
+                row.appendChild(dl);
+                row.appendChild(dr);
+                diffList?.appendChild(row);
+              }
+              if (dg.childrenDiff && dg.childrenDiff.length) {
+                const subStr = dg.childrenDiff.slice(0, 3).map(c => `${formatEvoChildDisplayName(c.name)} ${formatEvoSignedTokens(c.delta)}`).join(' · ');
+                const subRow = makeDomEl('div', 'ce-diff-sub', subStr);
+                if (subRow) diffList?.appendChild(subRow);
+              }
+            }
+            if (diffList) diffBox.appendChild(diffList);
+            body.appendChild(diffBox);
+          }
+        }
+        details.appendChild(body);
+      }
+      listEl.appendChild(details);
+    }
+  }
+
+  function renderDeepInspectorSection() {
+    const btnLoad = el('btn-evo-load-deep');
+    const btnRelease = el('btn-evo-release-deep');
+    const hintEl = el('evo-deep-hint');
+    const errEl = el('evo-deep-error');
+    const bodyEl = el('evo-deep-body');
+    const summaryEl = el('evo-deep-summary');
+    const contentEl = el('evo-deep-content');
+    if (!bodyEl || !contentEl) return;
+
+    if (btnLoad) {
+      btnLoad.disabled = evoState.deepLoading || !state.route;
+      btnLoad.textContent = evoState.deepLoading
+        ? t('evo.deep.loading')
+        : (evoState.deepSnapshot ? t('evo.deep.reloadBtn') : t('evo.deep.loadBtn'));
+    }
+    if (btnRelease) btnRelease.hidden = !evoState.deepSnapshot;
+    if (errEl) {
+      errEl.hidden = !evoState.deepError;
+      errEl.textContent = evoState.deepError ? translateBackendText(evoState.deepError) : '';
+    }
+
+    const snap = evoState.deepSnapshot;
+    if (!snap) {
+      bodyEl.hidden = true;
+      if (hintEl) hintEl.hidden = false;
+      clearNodeChildren(contentEl);
+      return;
+    }
+    if (hintEl) hintEl.hidden = true;
+    bodyEl.hidden = false;
+
+    if (summaryEl) {
+      summaryEl.textContent = t('evo.deep.summary', {
+        turn: evoState.deepTurnIndex || '—',
+        msgs: snap.messageCount,
+        msgTok: short(snap.totalMessageTokens),
+        secs: snap.promptSections.length,
+        tools: snap.totalToolsCount
+      });
+    }
+
+    // 同步子分页高亮
+    ['messages', 'top', 'sections', 'tools'].forEach(tabKey => {
+      const b = el(`evo-deep-tab-${tabKey}`);
+      if (b) setPillActive(b, evoState.deepTab === tabKey);
+    });
+
+    clearNodeChildren(contentEl);
+
+    if (evoState.deepTab === 'messages' || evoState.deepTab === 'top') {
+      const list = evoState.deepTab === 'top' ? snap.topMessages : snap.messages;
+      if (!list.length) {
+        const emp = makeDomEl('div', 'ce-empty-note', t('evo.deep.noMessages'));
+        if (emp) contentEl.appendChild(emp);
+        return;
+      }
+      const maxTok = Math.max(...list.map(m => m.numTokens || 0), 1);
+      for (const m of list.slice(0, 80)) {
+        const det = makeDomEl('details', 'ce-msg-item');
+        const sum = makeDomEl('summary', 'ce-msg-summary');
+        if (!det || !sum) continue;
+        const roleMeta = EVO_ROLE_META[m.role] || EVO_ROLE_META.other;
+
+        const rowTop = makeDomEl('div', 'ce-msg-top');
+        const left = makeDomEl('div', 'ce-msg-left');
+        const idxEl = makeDomEl('span', 'ce-msg-idx', `#${m.index + 1}`);
+        const roleEl = makeDomEl('span', `ce-role-badge ${roleMeta.cls}`, t(roleMeta.labelKey));
+        if (left) {
+          if (idxEl) left.appendChild(idxEl);
+          if (roleEl) left.appendChild(roleEl);
+          if (m.stepIdx != null) {
+            const st = makeDomEl('span', 'ce-turn-step', `Step ${m.stepIdx}`);
+            if (st) left.appendChild(st);
+          }
+          if (m.hasCacheBreakpoint) {
+            const bp = makeDomEl('span', 'ce-ev-badge is-compaction', t('evo.deep.cacheBp'));
+            if (bp) left.appendChild(bp);
+          }
+          if (m.toolResultIsError) {
+            const er = makeDomEl('span', 'ce-ev-badge is-danger', t('evo.deep.toolErr'));
+            if (er) left.appendChild(er);
+          }
+          if (m.hasThinking) {
+            const th = makeDomEl('span', 'ce-ev-badge is-muted', 'CoT');
+            if (th) left.appendChild(th);
+          }
+        }
+
+        const right = makeDomEl('div', 'ce-tree-right');
+        if (right) {
+          const track = makeDomEl('span', 'ce-mini-track is-sub');
+          const fill = makeDomEl('span', 'ce-mini-fill');
+          if (fill) {
+            fill.style.width = `${Math.max(2, (m.numTokens / maxTok) * 100)}%`;
+            fill.style.backgroundColor = m.role === 'tool' ? '#06b6d4' : (m.role === 'user' ? '#3b82f6' : '#f59e0b');
+          }
+          if (track && fill) { track.appendChild(fill); right.appendChild(track); }
+          const tokEl = makeDomEl('span', 'ce-tree-val', `${m.estimated ? '~' : ''}${short(m.numTokens)}`);
+          const pctEl = makeDomEl('span', 'ce-tree-pct', `${m.pct}%`);
+          if (tokEl) right.appendChild(tokEl);
+          if (pctEl) right.appendChild(pctEl);
+        }
+        if (rowTop) {
+          if (left) rowTop.appendChild(left);
+          if (right) rowTop.appendChild(right);
+          sum.appendChild(rowTop);
+        }
+
+        const preview = makeDomEl('div', 'ce-msg-preview', m.textPreview || (m.hasThinking ? m.thinkingPreview : t('evo.deep.emptyMsg')));
+        if (preview) sum.appendChild(preview);
+        det.appendChild(sum);
+
+        const body = makeDomEl('div', 'ce-msg-body');
+        if (body) {
+          if (m.toolCalls && m.toolCalls.length) {
+            const tcWrap = makeDomEl('div', 'ce-msg-tools');
+            for (const tc of m.toolCalls) {
+              const tcChip = makeDomEl('div', 'ce-msg-tool-chip', `🔧 ${tc.name}${tc.argsPreview ? ` — ${tc.argsPreview}` : ''}`);
+              if (tcChip) tcWrap?.appendChild(tcChip);
+            }
+            if (tcWrap) body.appendChild(tcWrap);
+          }
+          if (m.hasThinking && m.fullThinking) {
+            const thLbl = makeDomEl('div', 'ce-msg-subhdr', `Thinking (${fmt(m.thinkingChars)} chars)`);
+            const thPre = makeDomEl('pre', 'ce-msg-pre is-thinking', m.fullThinking);
+            if (thLbl) body.appendChild(thLbl);
+            if (thPre) body.appendChild(thPre);
+          }
+          if (m.fullText) {
+            const txLbl = makeDomEl('div', 'ce-msg-subhdr', `Content (${fmt(m.textChars)} chars)`);
+            const txPre = makeDomEl('pre', 'ce-msg-pre', m.fullText);
+            if (txLbl) body.appendChild(txLbl);
+            if (txPre) body.appendChild(txPre);
+          }
+          det.appendChild(body);
+        }
+        contentEl.appendChild(det);
+      }
+      return;
+    }
+
+    if (evoState.deepTab === 'sections') {
+      if (!snap.promptSections.length) {
+        const note = snap.systemPromptChars > 0
+          ? t('evo.deep.sysPromptOnly', { chars: fmt(snap.systemPromptChars), tok: short(snap.systemPromptEstTokens) })
+          : t('evo.deep.noSections');
+        const emp = makeDomEl('div', 'ce-empty-note', note);
+        if (emp) contentEl.appendChild(emp);
+        return;
+      }
+      const maxSec = Math.max(...snap.promptSections.map(s => s.estTokens || 0), 1);
+      for (const sec of snap.promptSections) {
+        const det = makeDomEl('details', 'ce-msg-item');
+        const sum = makeDomEl('summary', 'ce-msg-summary');
+        if (!det || !sum) continue;
+        const top = makeDomEl('div', 'ce-msg-top');
+        const left = makeDomEl('div', 'ce-msg-left');
+        const dot = makeDomEl('span', 'ce-dot');
+        if (dot) dot.style.backgroundColor = getEvoTypeColor(sec.tokenType);
+        const title = makeDomEl('span', 'ce-tree-name', sec.title);
+        if (left) {
+          if (dot) left.appendChild(dot);
+          if (title) left.appendChild(title);
+          if (sec.hasDynamic) {
+            const dyn = makeDomEl('span', 'ce-ev-badge is-warn', t('evo.deep.dynamic'));
+            if (dyn) left.appendChild(dyn);
+          }
+        }
+        const right = makeDomEl('div', 'ce-tree-right');
+        if (right) {
+          const track = makeDomEl('span', 'ce-mini-track is-sub');
+          const fill = makeDomEl('span', 'ce-mini-fill');
+          if (fill) {
+            fill.style.width = `${Math.max(2, (sec.estTokens / maxSec) * 100)}%`;
+            fill.style.backgroundColor = getEvoTypeColor(sec.tokenType);
+          }
+          if (track && fill) { track.appendChild(fill); right.appendChild(track); }
+          const val = makeDomEl('span', 'ce-tree-val', `~${short(sec.estTokens)}`);
+          if (val) right.appendChild(val);
+        }
+        if (top) {
+          if (left) top.appendChild(left);
+          if (right) top.appendChild(right);
+          sum.appendChild(top);
+        }
+        const prev = makeDomEl('div', 'ce-msg-preview', sec.preview);
+        if (prev) sum.appendChild(prev);
+        det.appendChild(sum);
+        const pre = makeDomEl('pre', 'ce-msg-pre', sec.fullContent);
+        if (pre) det.appendChild(pre);
+        contentEl.appendChild(det);
+      }
+      return;
+    }
+
+    if (evoState.deepTab === 'tools') {
+      if (!snap.toolGroups.length) {
+        const emp = makeDomEl('div', 'ce-empty-note', t('evo.deep.noTools'));
+        if (emp) contentEl.appendChild(emp);
+        return;
+      }
+      const maxGrp = Math.max(...snap.toolGroups.map(g => g.estTokens || 0), 1);
+      for (const grp of snap.toolGroups) {
+        const det = makeDomEl('details', 'ce-tree-details');
+        const sum = makeDomEl('summary', 'ce-tree-summary');
+        const wrap = makeDomEl('div', 'ce-tree-children');
+        if (!det || !sum || !wrap) continue;
+        const color = grp.isMcp ? EVO_TYPE_COLORS.mcp_tools : EVO_TYPE_COLORS.tools;
+        const left = makeDomEl('div', 'ce-tree-left');
+        const dot = makeDomEl('span', 'ce-dot');
+        if (dot) dot.style.backgroundColor = color;
+        const nm = makeDomEl('span', 'ce-tree-name', grp.isMcp ? `MCP · ${grp.serverName}` : t('evo.type.tools'));
+        const cnt = makeDomEl('span', 'ce-tree-count', `${grp.tools.length}`);
+        if (left) {
+          if (dot) left.appendChild(dot);
+          if (nm) left.appendChild(nm);
+          if (cnt) left.appendChild(cnt);
+          sum.appendChild(left);
+        }
+        const right = makeDomEl('div', 'ce-tree-right');
+        if (right) {
+          const track = makeDomEl('span', 'ce-mini-track');
+          const fill = makeDomEl('span', 'ce-mini-fill');
+          if (fill) {
+            fill.style.width = `${Math.max(2, (grp.estTokens / maxGrp) * 100)}%`;
+            fill.style.backgroundColor = color;
+          }
+          if (track && fill) { track.appendChild(fill); right.appendChild(track); }
+          const val = makeDomEl('span', 'ce-tree-val', `~${short(grp.estTokens)}`);
+          if (val) right.appendChild(val);
+          sum.appendChild(right);
+        }
+        det.appendChild(sum);
+        for (const td of grp.tools) {
+          const row = makeDomEl('div', 'ce-tree-child-row');
+          const cl = makeDomEl('div', 'ce-tree-child-left');
+          const cn = makeDomEl('span', 'ce-tree-child-name', td.name);
+          if (cl && cn) { cl.appendChild(cn); row?.appendChild(cl); }
+          const cr = makeDomEl('div', 'ce-tree-right');
+          const cv = makeDomEl('span', 'ce-tree-val', `~${short(td.estTokens)}`);
+          if (cr && cv) { cr.appendChild(cv); row?.appendChild(cr); }
+          if (row) wrap.appendChild(row);
+        }
+        det.appendChild(wrap);
+        contentEl.appendChild(det);
+      }
+    }
+  }
+
+  function renderContextEvolutionTab() {
+    const statusEl = el('evo-status-banner');
+    const btnRefresh = el('btn-evo-refresh');
+    if (btnRefresh) {
+      btnRefresh.disabled = evoState.loading || !state.route;
+      btnRefresh.textContent = evoState.loading ? t('evo.refreshing') : t('evo.refresh');
+    }
+
+    if (statusEl) {
+      if (!state.route) {
+        statusEl.textContent = t('evo.noSession');
+        statusEl.className = 'ce-status-banner is-muted';
+        statusEl.hidden = false;
+      } else if (evoState.error) {
+        statusEl.textContent = `${t('evo.err.prefix')}: ${translateBackendText(evoState.error)}`;
+        statusEl.className = 'ce-status-banner is-error';
+        statusEl.hidden = false;
+      } else if (evoState.loading && !evoState.timeline?.turns?.length) {
+        statusEl.textContent = t('evo.loading');
+        statusEl.className = 'ce-status-banner is-muted';
+        statusEl.hidden = false;
+      } else {
+        statusEl.hidden = true;
+      }
+    }
+
+    const timeline = evoState.timeline;
+    const summary = timeline?.summary || null;
+    const selectedTurn = timeline?.turns?.find(tr => tr.turnIndex === evoState.selectedTurnIndex) || summary?.latestTurn || null;
+
+    renderEvolutionKpiStrip(summary);
+    renderBreakdownSection(summary, selectedTurn);
+    renderEvolutionChart(timeline);
+    renderTurnLedger(timeline);
+    renderDeepInspectorSection();
+  }
+
+  // 事件绑定
+  el('btn-evo-refresh')?.addEventListener('click', () => {
+    void fetchFullEvolutionTimeline(true);
+  });
+  el('evo-filter-all')?.addEventListener('click', () => {
+    evoState.filterMode = 'all';
+    renderTurnLedger(evoState.timeline);
+  });
+  el('evo-filter-events')?.addEventListener('click', () => {
+    evoState.filterMode = 'events';
+    renderTurnLedger(evoState.timeline);
+  });
+  el('evo-sort-toggle')?.addEventListener('click', () => {
+    evoState.sortOrder = evoState.sortOrder === 'asc' ? 'desc' : 'asc';
+    renderTurnLedger(evoState.timeline);
+  });
+  el('btn-evo-load-deep')?.addEventListener('click', () => {
+    void fetchDeepContextMessages();
+  });
+  el('btn-evo-release-deep')?.addEventListener('click', () => {
+    releaseDeepContextMemory(true);
+  });
+  ['messages', 'top', 'sections', 'tools'].forEach(tabKey => {
+    el(`evo-deep-tab-${tabKey}`)?.addEventListener('click', () => {
+      evoState.deepTab = tabKey;
+      renderDeepInspectorSection();
+    });
+  });
+  el('btn-open-evolution-from-session')?.addEventListener('click', () => {
+    switchContextTab('evolution');
+  });
+
+  function setEvolutionTestDataForTest(rows, deepRow = null, snapshots = null) {
+    resetContextInspectorSession(state.route || '00000000-0000-0000-0000-000000000001');
+    if (snapshots && typeof snapshots === 'object') {
+      for (const [k, v] of Object.entries(snapshots)) {
+        const parsed = parseTokenBreakdown(v);
+        if (parsed) evoState.breakdownSnapshots.set(k, parsed);
+      }
+    }
+    evoState.rawRows = Array.isArray(rows) ? rows.slice() : [];
+    for (let i = 0; i < evoState.rawRows.length; i++) {
+      storeBreakdownSnapshot(evoState.rawRows[i], i);
+    }
+    evoState.lastFetchedCount = evoState.rawRows.length;
+    evoState.lastFetchedAt = Date.now();
+    rebuildEvolutionTimeline();
+    if (deepRow && typeof parseDeepContextSnapshot === 'function') {
+      evoState.deepSnapshot = parseDeepContextSnapshot(deepRow);
+      evoState.deepTurnIndex = evoState.timeline?.summary?.totalTurns || evoState.rawRows.length;
+    }
+    renderContextEvolutionTab();
+    return evoState.timeline;
+  }
+
+
   const networkCard = el('network-settings-card');
   const networkEnabled = el('network-enabled');
   const networkAddress = el('network-address');
@@ -15278,6 +17113,7 @@
     try { renderSshRemoteContextBanners(); } catch {}
     try { render(); } catch {}
     try { renderSpeedComparisonTab(); } catch {}
+    try { if (typeof renderContextEvolutionTab === 'function' && activeContextTab === 'evolution') renderContextEvolutionTab(); } catch {}
     try { renderCliUnlockState(currentCliUnlockStatus); } catch {}
     try { renderHakimiUpgradeState(currentHakimiUpgradeState); } catch {}
     try { renderHakimiIconState(currentHakimiIconState); } catch {}
@@ -18671,6 +20507,9 @@
       const data = await response.json(); if (generation !== state.generation || state.disposed) return;
       const rows = data.generatorMetadata || [];
       state.count = rows.length ? offset + rows.length : 0;
+      if (typeof captureLiveGeneratorRowsForInspector === 'function') {
+        captureLiveGeneratorRowsForInspector(offset, rows);
+      }
       if (!state.sessionCallsMap) state.sessionCallsMap = new Map();
       const parsedCalls = [];
       const modelConfigsList = state.cascadeModelConfigs || [];
@@ -18741,6 +20580,7 @@
         reportedFinalCallOutputs: state.reportedFinalCallOutputs || new Map()
       });
       toggle(false); hideContextTooltip(); hideTopbarActionTooltip(true); render();
+      if (typeof resetContextInspectorSession === 'function') resetContextInspectorSession(id);
       if (typeof onMessageForkRouteChange === 'function') onMessageForkRouteChange(id);
       if (!state.quotaSynced || Date.now() - lastHistorySync >= HISTORY_RESUME_STALE_MS) {
         void syncTokenHistoryFromHost(false);
@@ -18829,6 +20669,20 @@
     },
     switchContextTabForTest: (tab) => switchContextTab(tab),
     openContextSettingsForTest: (opts) => openContextSettings(opts),
+    setEvolutionTestDataForTest: (rows, deepRow, snapshots) => setEvolutionTestDataForTest(rows, deepRow, snapshots),
+    fetchFullEvolutionTimelineForTest: (force = false) => fetchFullEvolutionTimeline(force),
+    fetchDeepContextMessagesForTest: () => fetchDeepContextMessages(),
+    releaseDeepContextMemoryForTest: (rerender = false) => releaseDeepContextMemory(rerender),
+    getEvolutionStateForTest: () => ({
+      route: evoState.route,
+      turnsCount: evoState.timeline?.turns?.length || 0,
+      selectedTurnIndex: evoState.selectedTurnIndex,
+      snapshotCount: evoState.breakdownSnapshots.size,
+      hasDeepSnapshot: Boolean(evoState.deepSnapshot),
+      deepTab: evoState.deepTab,
+      filterMode: evoState.filterMode,
+      sortOrder: evoState.sortOrder
+    }),
     setSpeedRecordsForTest: (records, calls = []) => {
       ANTIGRAVITY_TOKEN_DATA.speedRecords = Array.isArray(records) ? records : [];
       if (Array.isArray(calls)) state.sessionCalls = calls;
@@ -18930,6 +20784,7 @@
       if (typeof disposeCodeBlockRunner === 'function') disposeCodeBlockRunner();
       if (typeof disposeModelVisibility === 'function') disposeModelVisibility();
       if (typeof disposeConversationActions === 'function') disposeConversationActions();
+      if (typeof resetContextInspectorSession === 'function') resetContextInspectorSession(null);
       try { if (typeof unsubscribeHakimiUpgradeChanged === 'function') unsubscribeHakimiUpgradeChanged(); } catch {}
       host.remove();
     }

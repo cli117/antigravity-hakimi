@@ -308,6 +308,7 @@
     try { renderSshRemoteContextBanners(); } catch {}
     try { render(); } catch {}
     try { renderSpeedComparisonTab(); } catch {}
+    try { if (typeof renderContextEvolutionTab === 'function' && activeContextTab === 'evolution') renderContextEvolutionTab(); } catch {}
     try { renderCliUnlockState(currentCliUnlockStatus); } catch {}
     try { renderHakimiUpgradeState(currentHakimiUpgradeState); } catch {}
     try { renderHakimiIconState(currentHakimiIconState); } catch {}
