@@ -9,7 +9,11 @@ const {
   assertNotOfficialAntigravityApp,
   isOfficialAntigravityPath,
 } = require('./asar-engine');
-const { sha256Buffer } = require('./binary-utils');
+const {
+  sha256Buffer,
+  REGION_UNLOCK_SUFFIXES,
+  analyzeArm64EligibleReturnRedirect,
+} = require('./binary-utils');
 const {
   parseMachOTextSection,
   findGoFunction,
@@ -22,7 +26,12 @@ const {
 } = require('./meter-ssh');
 
 const MH_MAGIC_64 = 0xfeedfacf;
-const FUNC_REGION = 'authclient.ValidateAndOnboardAccount';
+const FUNC_REGION = REGION_UNLOCK_SUFFIXES[0];
+
+function regionHookName(fnName) {
+  const parts = String(fnName || '').split('.');
+  return parts[parts.length - 1] || FUNC_REGION.split('.').pop();
+}
 
 function isSupportedCliExecutable(filePath) {
   let fd = null;
@@ -173,7 +182,7 @@ function inspectCliBinaryLayout(buf) {
     } catch (e) {
       return { ok: false, format: 'ELF', reason: e.message };
     }
-    const goInfo = findElfGoFunctions(buf, elf, [FUNC_REGION]);
+    const goInfo = findElfGoFunctions(buf, elf, REGION_UNLOCK_SUFFIXES);
     if (!goInfo.foundPcln) {
       return {
         ok: false,
@@ -202,8 +211,16 @@ function inspectCliBinaryLayout(buf) {
     } catch (e) {
       return { ok: false, format: 'Mach-O', reason: e.message };
     }
-    const fn = findGoFunction(buf, macho.textOff, FUNC_REGION);
-    if (!fn.foundPcln) {
+    const funcs = Object.create(null);
+    let sawPcln = false;
+    let totalSymbols = 0;
+    for (const suffix of REGION_UNLOCK_SUFFIXES) {
+      const fn = findGoFunction(buf, macho.textOff, suffix);
+      if (fn.foundPcln) sawPcln = true;
+      if (fn.nfunc) totalSymbols = fn.nfunc;
+      if (fn.name) funcs[suffix] = fn;
+    }
+    if (!sawPcln) {
       return {
         ok: false,
         format: 'Mach-O',
@@ -211,8 +228,6 @@ function inspectCliBinaryLayout(buf) {
         reason: '未在 Mach-O 二进制中检测到 Go .gopclntab 符号表',
       };
     }
-    const funcs = Object.create(null);
-    if (fn.name) funcs[FUNC_REGION] = fn;
     return {
       ok: true,
       container: {
@@ -221,7 +236,7 @@ function inspectCliBinaryLayout(buf) {
         goTextSource: null,
       },
       funcs,
-      totalSymbols: fn.nfunc || 0,
+      totalSymbols,
     };
   }
 
@@ -289,12 +304,16 @@ function analyzeAgyCli(binaryPathOrOpts = null, maybeOpts = {}) {
 
   const { container, funcs, totalSymbols } = layout;
 
+  const hasRegionSymbol = REGION_UNLOCK_SUFFIXES.some((suffix) => funcs[suffix]);
   let regionUnlock = null;
-  if (funcs[FUNC_REGION]) {
+  if (hasRegionSymbol) {
     try {
       regionUnlock = container.format === 'ELF64'
         ? analyzeElfRegionUnlock(buf)
         : analyzeRegionUnlock(buf);
+      if (regionUnlock && regionUnlock.ok && container.arch === 'arm64') {
+        regionUnlock = attachEligibleReturnRedirect(buf, regionUnlock, funcs);
+      }
     } catch (e) {
       regionUnlock = { ok: false, status: 'error', reason: e.message };
     }
@@ -304,7 +323,7 @@ function analyzeAgyCli(binaryPathOrOpts = null, maybeOpts = {}) {
   let reason = null;
   if (!regionUnlock) {
     status = 'unsupported';
-    reason = `目标 agy CLI 缺少 ${FUNC_REGION} 符号`;
+    reason = `目标 agy CLI 缺少 ${REGION_UNLOCK_SUFFIXES.join(' / ')} 符号`;
   } else if (regionUnlock.status === 'patched') {
     status = 'patched';
   } else if (regionUnlock.status === 'unpatched') {
@@ -329,6 +348,57 @@ function analyzeAgyCli(binaryPathOrOpts = null, maybeOpts = {}) {
     regionUnlock,
     brokenSymlinks: detected.brokenSymlinks,
   };
+}
+
+function attachEligibleReturnRedirect(buf, regionUnlock, funcs) {
+  const loopSite = {
+    kind: 'free-tier-loop',
+    status: regionUnlock.status,
+    branchOffset: regionUnlock.branchOffset,
+    currentWord: regionUnlock.currentWord,
+    patchedWord: regionUnlock.patchedWord,
+    fnName: regionUnlock.fnName,
+  };
+  const validateFn = funcs[REGION_UNLOCK_SUFFIXES[0]];
+  const checkFn = funcs[REGION_UNLOCK_SUFFIXES[1]];
+  if (!validateFn || !checkFn) return { ...regionUnlock, sites: [loopSite] };
+  const redirect = analyzeArm64EligibleReturnRedirect(
+    buf,
+    validateFn.fnStart,
+    Math.min(buf.length, validateFn.fnEnd),
+    checkFn.fnStart,
+  );
+  if (!redirect.ok) return { ...redirect, sha256: regionUnlock.sha256 };
+  if (!redirect.required) return { ...regionUnlock, sites: [loopSite] };
+  const sites = [
+    loopSite,
+    {
+      kind: 'eligible-return',
+      status: redirect.status,
+      branchOffset: redirect.branchOffset,
+      currentWord: redirect.currentWord,
+      patchedWord: redirect.patchedWord,
+      fnName: validateFn.name,
+    },
+  ];
+  return {
+    ...regionUnlock,
+    status: sites.every((site) => site.status === 'patched') ? 'patched' : 'unpatched',
+    sites,
+    eligibleReturn: redirect,
+  };
+}
+
+function regionSites(regionUnlock) {
+  if (Array.isArray(regionUnlock.sites) && regionUnlock.sites.length > 0) return regionUnlock.sites;
+  return [{
+    kind: 'free-tier-loop',
+    status: regionUnlock.status,
+    branchOffset: regionUnlock.branchOffset,
+    currentWord: regionUnlock.currentWord,
+    patchedWord: regionUnlock.patchedWord,
+    fnName: regionUnlock.fnName,
+  }];
 }
 
 function getCliBackupDir(options = {}) {
@@ -457,44 +527,47 @@ function applyAgyCliUnlock(options = {}) {
   }
 
   const patchedHooks = [];
+  const pendingSites = regionSites(pre.regionUnlock).filter((site) => site.status === 'unpatched');
 
-  if (pre.regionUnlock.status === 'unpatched') {
-    if (pre.format === 'ELF64') {
-      const { branchOffset, currentBytes, patchedBytes } = pre.regionUnlock;
-      if (
-        !Number.isInteger(branchOffset) ||
-        branchOffset < 0 ||
-        !Buffer.isBuffer(currentBytes) ||
-        !Buffer.isBuffer(patchedBytes) ||
-        currentBytes.length !== patchedBytes.length ||
-        branchOffset + patchedBytes.length > buf.length ||
-        !buf.subarray(branchOffset, branchOffset + currentBytes.length).equals(currentBytes)
-      ) {
-        return { ok: false, code: 'REGION_SITE_CHANGED', error: 'CLI 地区分支与分析结果不一致，停止处理' };
+  if (pendingSites.length > 0) {
+    if (pre.format === 'ELF64' && pendingSites.some((site) => site.kind !== 'free-tier-loop')) {
+      return { ok: false, code: 'REGION_SITE_CHANGED', error: 'ELF 地区补丁只允许改写已定位的 free-tier 分支' };
+    }
+    for (const site of pendingSites) {
+      if (site.kind === 'free-tier-loop' && pre.format === 'ELF64') {
+        const { branchOffset, currentBytes, patchedBytes } = pre.regionUnlock;
+        if (
+          !Number.isInteger(branchOffset) ||
+          branchOffset < 0 ||
+          !Buffer.isBuffer(currentBytes) ||
+          !Buffer.isBuffer(patchedBytes) ||
+          currentBytes.length !== patchedBytes.length ||
+          branchOffset + patchedBytes.length > buf.length ||
+          !buf.subarray(branchOffset, branchOffset + currentBytes.length).equals(currentBytes)
+        ) {
+          return { ok: false, code: 'REGION_SITE_CHANGED', error: 'CLI 地区分支与分析结果不一致，停止处理' };
+        }
+        patchedBytes.copy(buf, branchOffset);
+      } else {
+        const { branchOffset, patchedWord, currentWord } = site;
+        if (
+          !Number.isInteger(branchOffset) ||
+          branchOffset < 0 ||
+          branchOffset + 4 > buf.length ||
+          !Number.isInteger(patchedWord) ||
+          (buf.readUInt32LE(branchOffset) >>> 0) !== (currentWord >>> 0)
+        ) {
+          return { ok: false, code: 'REGION_SITE_CHANGED', error: 'CLI 地区分支与分析结果不一致，停止处理' };
+        }
+        buf.writeUInt32LE(patchedWord >>> 0, branchOffset);
       }
-      patchedBytes.copy(buf, branchOffset);
-      const verified = analyzeElfRegionUnlock(buf);
-      if (!verified.ok || verified.status !== 'patched' || verified.branchOffset !== branchOffset) {
-        return { ok: false, code: 'REGION_VERIFY_FAILED', error: 'CLI 地区补丁内存校验失败，停止处理' };
-      }
-      patchedHooks.push('ValidateAndOnboardAccount');
-    } else {
-      const { branchOffset, patchedWord, currentWord } = pre.regionUnlock;
-      if (
-        !Number.isInteger(branchOffset) ||
-        branchOffset < 0 ||
-        branchOffset + 4 > buf.length ||
-        !Number.isInteger(patchedWord) ||
-        buf.readUInt32LE(branchOffset) !== currentWord
-      ) {
-        return { ok: false, code: 'REGION_SITE_CHANGED', error: 'CLI 地区分支与分析结果不一致，停止处理' };
-      }
-      buf.writeUInt32LE(patchedWord >>> 0, branchOffset);
-      const verified = analyzeRegionUnlock(buf);
-      if (!verified.ok || verified.status !== 'patched' || verified.branchOffset !== branchOffset) {
-        return { ok: false, code: 'REGION_VERIFY_FAILED', error: 'CLI 地区补丁内存校验失败，停止处理' };
-      }
-      patchedHooks.push('ValidateAndOnboardAccount');
+      patchedHooks.push(site.kind === 'eligible-return' ? 'eligibleReturn' : regionHookName(site.fnName));
+    }
+    const verified = pre.format === 'ELF64'
+      ? analyzeElfRegionUnlock(buf)
+      : attachEligibleReturnRedirect(buf, analyzeRegionUnlock(buf), inspectCliBinaryLayout(buf).funcs);
+    if (!verified.ok || verified.status !== 'patched') {
+      return { ok: false, code: 'REGION_VERIFY_FAILED', error: 'CLI 地区补丁内存校验失败，停止处理' };
     }
   }
 

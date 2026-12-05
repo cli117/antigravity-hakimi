@@ -16,9 +16,10 @@ const {
   readCString,
   scanGopclntabBySuffix,
   analyzeArm64RegionInRange,
+  REGION_UNLOCK_SUFFIXES,
 } = require('./binary-utils');
 
-const TARGET_REGION_FUNC = 'authclient.ValidateAndOnboardAccount';
+const TARGET_REGION_FUNC = REGION_UNLOCK_SUFFIXES[0];
 const FREE_TIE_BYTES = Buffer.from('667265652d746965', 'hex'); // "free-tie" LE
 
 // ============================================================================
@@ -350,23 +351,27 @@ function analyzeElfRegionUnlock(filePathOrBuf) {
   } catch (e) {
     return { ok: false, status: 'unsupported', code: 'INVALID_ELF', sha256, error: e.message };
   }
-  const goInfo = findElfGoFunctions(buf, elf, [TARGET_REGION_FUNC]);
+  const goInfo = findElfGoFunctions(buf, elf, REGION_UNLOCK_SUFFIXES);
   if (!goInfo.foundPcln) {
     return { ok: false, status: 'pclntab_missing', code: 'PCLNTAB_NOT_FOUND', sha256, error: '找不到 Go .gopclntab 符号表' };
   }
-  const fn = goInfo.funcs[TARGET_REGION_FUNC];
-  if (!fn) {
+  const fns = REGION_UNLOCK_SUFFIXES.map((suf) => goInfo.funcs[suf]).filter(Boolean);
+  if (fns.length === 0) {
     return { ok: false, status: 'symbol_missing', code: 'SYMBOL_NOT_FOUND', sha256, error: `找不到 ${TARGET_REGION_FUNC}` };
   }
-  const fnStart = Math.max(elf.textOff, fn.fnStart);
-  const fnEnd = Math.min(buf.length, fn.fnEnd);
-  if (fnEnd <= fnStart + 24) {
-    return { ok: false, status: 'pattern_missing', code: 'FUNCTION_TOO_SMALL', fnName: fn.name, sha256, error: '函数体过短' };
-  }
-  const res =
-    elf.arch === 'arm64'
+  let res = null;
+  for (const fn of fns) {
+    const fnStart = Math.max(elf.textOff, fn.fnStart);
+    const fnEnd = Math.min(buf.length, fn.fnEnd);
+    if (fnEnd <= fnStart + 24) {
+      res = { ok: false, status: 'pattern_missing', code: 'FUNCTION_TOO_SMALL', fnName: fn.name, error: '函数体过短' };
+      continue;
+    }
+    res = elf.arch === 'arm64'
       ? analyzeArm64RegionInRange(buf, fnStart, fnEnd, fn.name)
       : analyzeX64RegionInRange(buf, fnStart, fnEnd, fn.name);
+    if (res.ok || (res.code !== 'PATTERN_NOT_FOUND' && res.code !== 'FUNCTION_TOO_SMALL')) break;
+  }
   return { ...res, format: 'ELF64', goTextSource: goInfo.goTextSource, sha256 };
 }
 

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Apply adaptive region unlock to the agy CLI on macOS (arm64 Mach-O) and Linux (x86-64 / arm64 ELF64, PIE & non-PIE).
 
-Patches authclient.ValidateAndOnboardAccount to bypass the ineligibleTiers "free-tier" check
-while leaving allowedTiers untouched.
+Patches the ineligibleTiers "free-tier" check while leaving allowedTiers untouched.
+Older builds keep that loop in authclient.ValidateAndOnboardAccount. agy CLI 1.5.25
+moves it into authclient.checkFreeTierEligibility, which contains two lookalike
+loops; only the immediate "return 0" loop is patched. On that build the caller
+still returns the ineligible object, so the following raw "return x0" is
+redirected to the existing eligible stub. An ambiguous match writes nothing.
 
 Usage:
     agy-patch.py [--binary PATH] [--dry-run] [--in-place]
@@ -23,6 +27,8 @@ import sys
 PCLNTAB_MAGICS = (0xFFFFFFF1, 0xFFFFFFF0)
 FREE_TIE = bytes.fromhex("667265652d746965")
 FUNC_REGION = "authclient.ValidateAndOnboardAccount"
+FUNC_ELIGIBILITY = "authclient.checkFreeTierEligibility"
+REGION_FUNCS = (FUNC_REGION, FUNC_ELIGIBILITY)
 
 
 class PatchError(Exception):
@@ -251,17 +257,22 @@ def build_functions(data, container):
                 if no < 0 or fnm + no >= len(data):
                     continue
                 nm = read_cstr(data, fnm + no, 512)
-                if nm == FUNC_REGION or nm.endswith("/" + FUNC_REGION) or nm.endswith("." + FUNC_REGION):
-                    neo = struct.unpack_from("<I", data, ft + (k + 1) * 8)[0]
-                    found[FUNC_REGION] = {
-                        "name": nm,
-                        "entryoff": eo,
-                        "next_entryoff": neo,
-                        "size": max(0, neo - eo),
-                        "fn_start": go_toff + eo,
-                        "fn_end": go_toff + neo,
-                        "fn_va": go_tva + eo,
-                    }
+                for suf in REGION_FUNCS:
+                    if suf in found:
+                        continue
+                    if nm == suf or nm.endswith("/" + suf) or nm.endswith("." + suf):
+                        neo = struct.unpack_from("<I", data, ft + (k + 1) * 8)[0]
+                        found[suf] = {
+                            "name": nm,
+                            "entryoff": eo,
+                            "next_entryoff": neo,
+                            "size": max(0, neo - eo),
+                            "fn_start": go_toff + eo,
+                            "fn_end": go_toff + neo,
+                            "fn_va": go_tva + eo,
+                        }
+                        break
+                if len(found) == len(REGION_FUNCS):
                     break
 
             return found, go_tva, go_toff, source, nfunc
@@ -346,9 +357,54 @@ def analyze_region_x64(b, fn_s, fn_e):
         cands.append((jo, st, pbytes, has_body, is_brk))
     inel = [c for c in cands if c[3]]
     alw = [c for c in cands if c[4] and not c[3]]
+    if len(inel) == 0:
+        return ("missing", None, None, None)
     if len(inel) != 1 or any(c[1] != "unpatched" for c in alw):
-        return None
-    return inel[0][0], inel[0][1], inel[0][2]
+        return ("ambiguous", None, None, None)
+    return ("ok", inel[0][0], inel[0][1], inel[0][2])
+
+
+def _arm64_sp_adjust(word):
+    top = word >> 24
+    if top not in (0x91, 0xD1):
+        return False
+    rd = word & 31
+    rn = (word >> 5) & 31
+    return rd == 31 and rn in (31, 29)
+
+
+def _arm64_callee_saved_stack_op(word):
+    if (word >> 24) != 0xF8:
+        return False
+    rt = word & 31
+    rn = (word >> 5) & 31
+    opc = (word >> 22) & 3
+    mode = (word >> 10) & 3
+    if rn != 31 or rt < 19 or rt > 30:
+        return False
+    if opc > 1 or mode == 2:
+        return False
+    return True
+
+
+def _arm64_early_zero_return(b, tail, fn_e):
+    """True when a matched compare falls straight through to mov x0, xzr; epilogue; ret."""
+    if tail < 0 or tail + 8 > len(b) or tail + 8 > fn_e:
+        return False
+    first = struct.unpack_from("<I", b, tail)[0]
+    if first not in (0xAA1F03E0, 0x2A1F03E0):
+        return False
+    p = tail + 4
+    limit = min(fn_e, tail + 32)
+    while p + 4 <= limit:
+        word = struct.unpack_from("<I", b, p)[0]
+        if word == 0xD65F03C0:
+            return True
+        if word == 0xD503201F or _arm64_sp_adjust(word) or _arm64_callee_saved_stack_op(word):
+            p += 4
+            continue
+        return False
+    return False
 
 
 def analyze_region_a64(b, fn_s, fn_e):
@@ -393,34 +449,162 @@ def analyze_region_a64(b, fn_s, fn_e):
             continue
         has_body = any(d > te for d in exits)
         is_brk = all(d == te for d in exits)
-        cands.append((p + 4, st, t_off, has_body, is_brk))
+        cands.append((p + 4, st, t_off, has_body, is_brk, te))
     inel = [c for c in cands if c[3]]
     alw = [c for c in cands if c[4] and not c[3]]
+    if len(inel) > 1:
+        rejects = [c for c in inel if _arm64_early_zero_return(b, c[5], fn_e)]
+        others = [c for c in inel if c not in rejects]
+        if len(rejects) != 1 or any(c[1] != "unpatched" for c in others):
+            return ("ambiguous", None, None, None)
+        inel = rejects
+    if len(inel) == 0:
+        return ("missing", None, None, None)
     if len(inel) != 1 or any(c[1] != "unpatched" for c in alw):
-        return None
+        return ("ambiguous", None, None, None)
     bo, st, t_off = inel[0][0], inel[0][1], inel[0][2]
     off26 = (t_off - bo) // 4
     pbytes = struct.pack("<I", (0x14000000 | (off26 & 0x03FFFFFF)) & 0xFFFFFFFF)
-    return bo, st, pbytes
+    return ("ok", bo, st, pbytes)
+
+
+def _analyze_region(data, fn_s, fn_e, arch):
+    if arch == "arm64":
+        return analyze_region_a64(data, fn_s, fn_e)
+    return analyze_region_x64(data, fn_s, fn_e)
+
+
+_STUB_WORDS = (0xB24003E1, 0x39002001, 0x3900801F, 0xAA1F03E1, 0xAA1F03E2)
+
+
+def _ret_epilogue(buf, at):
+    if at < 0 or at + 12 > len(buf):
+        return False
+    if struct.unpack_from("<I", buf, at)[0] != 0xF85F83FD:
+        return False
+    word = struct.unpack_from("<I", buf, at + 4)[0]
+    if (word >> 24) != 0xF8 or ((word >> 10) & 3) != 1:
+        return False
+    if ((word >> 5) & 31) != 31 or (word & 31) != 30:
+        return False
+    return struct.unpack_from("<I", buf, at + 8)[0] == 0xD65F03C0
+
+
+def _bl_target(word, off):
+    if (word & 0xFC000000) != 0x94000000:
+        return None
+    return off + sxt(word & 0x03FFFFFF, 26) * 4
+
+
+def analyze_eligible_return(buf, fn_s, fn_e, callee):
+    calls = []
+    limit = min(fn_e, len(buf))
+    for off in range(fn_s, limit - 7, 4):
+        word = struct.unpack_from("<I", buf, off)[0]
+        if _bl_target(word, off) != callee:
+            continue
+        cbnz = struct.unpack_from("<I", buf, off + 4)[0]
+        if (cbnz & 0xFF00001F) != 0xB5000000:
+            continue
+        calls.append(off + 4 + sxt((cbnz >> 5) & 0x7FFFF, 19) * 4)
+    if not calls:
+        return ("skip", None, None, None)
+    if len(calls) != 1:
+        return ("ambiguous", None, None, None)
+    raw = calls[0]
+    ldur_at = raw - 12
+    sig_at = ldur_at - len(_STUB_WORDS) * 4
+    adrp_at = sig_at - 12
+    if adrp_at < fn_s or raw + 20 > limit:
+        return ("missing", None, None, None)
+    if struct.unpack_from("<I", buf, raw + 4)[0] != 0xAA1F03E2 or not _ret_epilogue(buf, raw + 8):
+        return ("missing", None, None, None)
+    if struct.unpack_from("<I", buf, raw - 4)[0] != 0xD65F03C0 or not _ret_epilogue(buf, ldur_at):
+        return ("missing", None, None, None)
+    for index, expect in enumerate(_STUB_WORDS):
+        if struct.unpack_from("<I", buf, sig_at + index * 4)[0] != expect:
+            return ("missing", None, None, None)
+    bl = struct.unpack_from("<I", buf, sig_at - 4)[0]
+    add = struct.unpack_from("<I", buf, sig_at - 8)[0]
+    adrp = struct.unpack_from("<I", buf, adrp_at)[0]
+    if (bl & 0xFC000000) != 0x94000000 or (add & 0xFFC003FF) != 0x91000000 or (adrp & 0x9F00001F) != 0x90000000:
+        return ("missing", None, None, None)
+    off26 = (adrp_at - raw) // 4
+    patched = (0x14000000 | (off26 & 0x03FFFFFF)) & 0xFFFFFFFF
+    current = struct.unpack_from("<I", buf, raw)[0]
+    if current == 0xAA1F03E1:
+        state = "unpatched"
+    elif current == patched:
+        state = "patched"
+    else:
+        return ("modified", None, None, None)
+    return ("ok", raw, state, struct.pack("<I", patched))
 
 
 def patch_region(data, funcs, arch):
-    if FUNC_REGION not in funcs:
+    present = [name for name in REGION_FUNCS if name in funcs]
+    if not present:
         raise PatchError(f"{FUNC_REGION}: symbol not found")
-    fn = funcs[FUNC_REGION]
-    fn_s = fn["fn_start"]
-    fn_e = min(len(data), fn["fn_end"])
-    hit = analyze_region_a64(data, fn_s, fn_e) if arch == "arm64" else analyze_region_x64(data, fn_s, fn_e)
-    if hit is None:
-        raise PatchError(f"{FUNC_REGION}: present but free-tier branch pattern could not be matched safely")
-    bo, st, pbytes = hit
-    if st == "patched":
-        return False, f"{FUNC_REGION}: already patched (@ file {bo:#x})"
-    data[bo:bo + len(pbytes)] = pbytes
-    verify = analyze_region_a64(data, fn_s, fn_e) if arch == "arm64" else analyze_region_x64(data, fn_s, fn_e)
-    if verify is None or verify[0] != bo or verify[1] != "patched":
-        raise PatchError(f"{FUNC_REGION}: in-memory verification failed after patching")
-    return True, f"{FUNC_REGION}: patched free-tier branch @ file {bo:#x} ({pbytes.hex(' ')})"
+    saw_missing = False
+    chosen = None
+    for name in present:
+        fn = funcs[name]
+        fn_s = fn["fn_start"]
+        fn_e = min(len(data), fn["fn_end"])
+        kind, bo, st, pbytes = _analyze_region(data, fn_s, fn_e, arch)
+        if kind == "missing":
+            saw_missing = True
+            continue
+        if kind != "ok":
+            raise PatchError(f"{name}: free-tier branch is ambiguous, refusing to write")
+        chosen = (name, fn_s, fn_e, bo, st, pbytes)
+        break
+    if chosen is None:
+        if saw_missing:
+            raise PatchError(f"{present[-1]}: present but free-tier branch pattern could not be matched safely")
+        raise PatchError(f"{FUNC_REGION}: symbol not found")
+
+    name, fn_s, fn_e, bo, st, pbytes = chosen
+    redirect = ("skip", None, None, None)
+    if arch == "arm64" and FUNC_REGION in funcs and FUNC_ELIGIBILITY in funcs:
+        caller = funcs[FUNC_REGION]
+        redirect = analyze_eligible_return(
+            data,
+            caller["fn_start"],
+            min(len(data), caller["fn_end"]),
+            funcs[FUNC_ELIGIBILITY]["fn_start"],
+        )
+        if redirect[0] == "ambiguous":
+            raise PatchError("eligible return is ambiguous, refusing to write")
+        if redirect[0] in ("missing", "modified"):
+            raise PatchError("eligible return could not be matched safely, refusing to write")
+
+    changed = False
+    messages = []
+    if st != "patched":
+        data[bo:bo + len(pbytes)] = pbytes
+        verify = _analyze_region(data, fn_s, fn_e, arch)
+        if verify[0] != "ok" or verify[1] != bo or verify[2] != "patched":
+            raise PatchError(f"{name}: in-memory verification failed after patching")
+        changed = True
+        messages.append(f"{name}: patched free-tier branch @ file {bo:#x} ({pbytes.hex(' ')})")
+    if redirect[0] == "ok" and redirect[2] != "patched":
+        raw, rpbytes = redirect[1], redirect[3]
+        data[raw:raw + 4] = rpbytes
+        caller = funcs[FUNC_REGION]
+        again = analyze_eligible_return(
+            data,
+            caller["fn_start"],
+            min(len(data), caller["fn_end"]),
+            funcs[FUNC_ELIGIBILITY]["fn_start"],
+        )
+        if again[0] != "ok" or again[1] != raw or again[2] != "patched":
+            raise PatchError("eligible return verification failed after patching")
+        changed = True
+        messages.append(f"{FUNC_REGION}: patched eligible return @ file {raw:#x}")
+    if not changed:
+        return False, f"{name}: already patched (@ file {bo:#x})"
+    return True, "; ".join(messages)
 
 
 def assert_not_official_antigravity(path):
@@ -583,10 +767,11 @@ def main():
     print(f"[i] {src_real}\n[i] format={container['format']} arch={arch} "
           f"go_text_va={go_tva:#x} go_text_off={go_toff:#x} ({go_src}) symbols={total_syms}")
 
-    if FUNC_REGION in funcs:
-        print(f"[i] {FUNC_REGION} -> va={funcs[FUNC_REGION]['fn_va']:#x} off={funcs[FUNC_REGION]['fn_start']:#x}")
-    else:
-        print(f"[i] {FUNC_REGION} -> MISSING")
+    for name in REGION_FUNCS:
+        if name in funcs:
+            print(f"[i] {name} -> va={funcs[name]['fn_va']:#x} off={funcs[name]['fn_start']:#x}")
+        else:
+            print(f"[i] {name} -> MISSING")
 
     if args.locate:
         return

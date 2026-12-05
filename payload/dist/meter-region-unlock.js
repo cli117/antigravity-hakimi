@@ -7,6 +7,7 @@ const {
   sha256Buffer,
   scanGopclntabBySuffix,
   analyzeArm64RegionInRange,
+  REGION_UNLOCK_SUFFIXES,
 } = require('./binary-utils');
 
 const MH_MAGIC_64 = 0xfeedfacf;
@@ -14,7 +15,7 @@ const CPU_TYPE_ARM64 = 0x0100000c;
 const LC_SEGMENT_64 = 0x19;
 const LC_UUID = 0x1b;
 
-const TARGET_FUNC_SUFFIX = 'authclient.ValidateAndOnboardAccount';
+const TARGET_FUNC_SUFFIX = REGION_UNLOCK_SUFFIXES[0];
 
 /**
  * Parse Mach-O 64-bit ARM64 __TEXT,__text section and LC_UUID.
@@ -102,10 +103,26 @@ function findGoFunction(buf, textOff, targetSuffix = TARGET_FUNC_SUFFIX) {
   };
 }
 
+function analyzeLocatedRegionFunction(buf, fn, rangeStart) {
+  const fnStart = Math.max(rangeStart, fn.fnStart);
+  const fnEnd = Math.min(buf.length, fn.fnEnd);
+  if (fnEnd <= fnStart + 24) {
+    return {
+      ok: false,
+      status: 'pattern_missing',
+      code: 'FUNCTION_TOO_SMALL',
+      fnName: fn.name,
+      error: `${fn.name} 函数体过短，无法安全匹配`,
+    };
+  }
+  return analyzeArm64RegionInRange(buf, fnStart, fnEnd, fn.name);
+}
+
 /**
- * Analyze authclient.ValidateAndOnboardAccount using adaptive instruction-pattern matching.
- * Distinguishes allowedTiers (BREAK_ONLY) vs ineligibleTiers (HAS_MATCH_BODY) loops without
- * hardcoding SHA-256 or fixed offset +0x294.
+ * Analyze the free-tier region check.
+ * Prefers authclient.ValidateAndOnboardAccount. When that function no longer
+ * contains the loop, falls through to authclient.checkFreeTierEligibility.
+ * An ambiguous match stops the search and does not try the next function.
  * @param {string|Buffer} filePathOrBuf
  */
 function analyzeRegionUnlock(filePathOrBuf) {
@@ -135,8 +152,8 @@ function analyzeRegionUnlock(filePathOrBuf) {
     return { ok: false, status: 'unsupported', code: 'INVALID_MACHO', sha256, error: e.message };
   }
 
-  const fn = findGoFunction(buf, macho.textOff, TARGET_FUNC_SUFFIX);
-  if (!fn.foundPcln) {
+  const located = scanGopclntabBySuffix(buf, REGION_UNLOCK_SUFFIXES, { minLC: 0x04, textOff: macho.textOff });
+  if (!located.foundPcln) {
     return {
       ok: false,
       status: 'pclntab_missing',
@@ -145,7 +162,8 @@ function analyzeRegionUnlock(filePathOrBuf) {
       error: '找不到 Go .gopclntab 符号表，二进制格式可能已变更',
     };
   }
-  if (!fn.name) {
+  const fns = REGION_UNLOCK_SUFFIXES.map((suf) => located.funcs[suf]).filter(Boolean);
+  if (fns.length === 0) {
     return {
       ok: false,
       status: 'symbol_missing',
@@ -155,20 +173,18 @@ function analyzeRegionUnlock(filePathOrBuf) {
     };
   }
 
-  const fnStart = Math.max(macho.textOff, fn.fnStart);
-  const fnEnd = Math.min(buf.length, fn.fnEnd);
-  if (fnEnd <= fnStart + 24) {
-    return {
-      ok: false,
-      status: 'pattern_missing',
-      code: 'FUNCTION_TOO_SMALL',
-      fnName: fn.name,
-      sha256,
-      error: `${fn.name} 函数体过短，无法安全匹配`,
-    };
+  let analyzed = null;
+  for (const fn of fns) {
+    const hit = analyzeLocatedRegionFunction(buf, fn, macho.textOff);
+    if (hit.ok) {
+      analyzed = hit;
+      break;
+    }
+    if (hit.code !== 'PATTERN_NOT_FOUND' && hit.code !== 'FUNCTION_TOO_SMALL') {
+      return { ...hit, sha256 };
+    }
+    analyzed = hit;
   }
-
-  const analyzed = analyzeArm64RegionInRange(buf, fnStart, fnEnd, fn.name);
   if (!analyzed.ok) {
     return { ...analyzed, sha256 };
   }
