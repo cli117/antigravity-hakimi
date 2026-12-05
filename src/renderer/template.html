@@ -507,6 +507,42 @@
           </div>
         </div>
 
+        <!-- 5.7 Gemini 正向鼓励彩花动效 -->
+        <div class="ctx-settings-card" id="praise-confetti-card" data-collapsed="true">
+          <button id="btn-collapse-praise-confetti" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="praise-confetti-body">
+            <span class="ctx-settings-card-title" data-i18n="settings.praiseConfetti.title">🎉 Gemini 鼓励彩花</span>
+            <span class="ctx-settings-card-hdr-right">
+              <span id="praise-confetti-badge" class="key-pill pill-ok" data-i18n="settings.praiseConfetti.badgeOn">已开启</span>
+              <span class="ctx-settings-card-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div id="praise-confetti-body" class="ctx-settings-card-body" hidden>
+            <label class="ctx-toggle-row" for="btn-toggle-praise-confetti">
+              <span class="ctx-toggle-row-text">
+                <span class="ctx-toggle-row-title" data-i18n="settings.praiseConfetti.toggleTitle">开启 Gemini 正向鼓励彩花动效</span>
+                <span class="ctx-toggle-row-sub" data-i18n="settings.praiseConfetti.toggleSub">当 Gemini 回复首段出现「太棒了」「太对了」「你说的极其正确」等正向鼓励语（或温和肯定配合 Thinking 认可）时绽放彩花；自动排除代码块与历史消息</span>
+              </span>
+              <button id="btn-toggle-praise-confetti" class="ctx-switch" type="button" role="switch" aria-checked="true" data-checked="true" data-i18n-aria="settings.praiseConfetti.toggleTitle">
+                <span class="ctx-switch-thumb"></span>
+              </button>
+            </label>
+            <div class="praise-style-wrap">
+              <div class="praise-style-label" data-i18n="settings.praiseConfetti.styleLabel">动效风格（点击切换并预览）</div>
+              <div class="praise-style-grid" role="group" aria-label="动效风格" data-i18n-aria="settings.praiseConfetti.styleLabel">
+                <button id="btn-praise-style-random" class="praise-style-btn" type="button" aria-pressed="false" data-i18n="settings.praiseConfetti.styleBtn.random">🎲 随机</button>
+                <button id="btn-praise-style-confetti" class="praise-style-btn is-active" type="button" aria-pressed="true" data-i18n="settings.praiseConfetti.styleBtn.confetti">🎊 彩纸</button>
+                <button id="btn-praise-style-sparkles" class="praise-style-btn" type="button" aria-pressed="false" data-i18n="settings.praiseConfetti.styleBtn.sparkles">✨ 星芒</button>
+                <button id="btn-praise-style-fireworks" class="praise-style-btn" type="button" aria-pressed="false" data-i18n="settings.praiseConfetti.styleBtn.fireworks">🎆 烟花</button>
+                <button id="btn-praise-style-petals" class="praise-style-btn" type="button" aria-pressed="false" data-i18n="settings.praiseConfetti.styleBtn.petals">🌸 樱瓣</button>
+                <button id="btn-praise-style-emoji" class="praise-style-btn" type="button" aria-pressed="false" data-i18n="settings.praiseConfetti.styleBtn.emoji">🥳 表情</button>
+              </div>
+            </div>
+            <div class="ctx-settings-card-actions">
+              <button id="btn-test-praise-confetti" class="unlock-btn unlock-btn-secondary" type="button" data-i18n="settings.praiseConfetti.testBtn">试放一次 🎉</button>
+            </div>
+          </div>
+        </div>
+
         <!-- 保留：兼容隐藏旧中文折叠触发节点 -->
         <div id="chinese-i18n-drawer" hidden>
           <button id="btn-toggle-chinese" type="button" hidden></button>
