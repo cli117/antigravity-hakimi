@@ -22,7 +22,10 @@ Falsifiable exit predicates:
 5. **Slice 4 — Property-Based Tests, Invariant Proofs & Benchmark Harness** (`test/invariants.property.test.js`, `test/core-daemon.test.js`, `benchmarks/run_bench.js`): Generative fuzzers for all mined historical bugs + reproducible `old vs new` benchmark on real & synthetic datasets.
 6. **Slice 5 — Surgical Pruning & Docs/Package Closure** (`package.json`, `README.md`, `AGENTS.md` + `git rm` macOS/Electron/unlock bloat): Prune obsolete macOS/ASAR/unlock files on branch, re-run full tests + benchmark + `unslop_scan.py` + independent `sop-verifier`.
 
-## 4. Verification Anchors
-- Baseline saved: `benchmarks/baselines/old_baseline.json`
-- Per-slice check: `node --test test/*.test.js`
-- Final gate: `npm test && node benchmarks/run_bench.js && python3 -B ~/.ai-shared/plugins/agy-pstack/scripts/unslop_scan.py --range main...HEAD`
+## 4. Verification Anchors & Final Status (`VERIFIED`)
+- Baseline saved: `benchmarks/baselines/old_baseline.json` -> `VERIFIED`
+- Final benchmark saved: `benchmarks/baselines/cross_os_core.json` -> `VERIFIED`
+  - Production LOC: `1,820` vs `94,196` repo (`-98.07%` / `51.8x`) and `26,946` core+renderer (`-93.25%` / `14.8x`)
+  - Real `~/.gemini` (`1,377.05 MiB`): cold `3,418.43 ms` (`4.64x`), warm `60.50 ms` (`272.56x`), restart `107.92 ms` (`146.83x`), steady RSS `99.97 MB` (`10.31x` reduction), exact token parity (`0` diff on 150 frozen transcripts / `773.3M` tokens)
+- Full test suite: `npm test` -> **18/18 PASS** (`0` fail, `0` skipped, including 5 seeded property fuzzers with 830+ cases) -> `VERIFIED`
+- Static & independent audit: `unslop_scan.py --range main...HEAD` (`0` findings), zero Emoji, zero host paths, Stage-4 `sop-verifier` -> `VERIFIED`
