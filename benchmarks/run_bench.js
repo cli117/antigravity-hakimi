@@ -192,11 +192,43 @@ function runIsolatedCollectorChild(geminiDir, stateDir) {
       },
     }));
   `;
-  const raw = execFileSync(process.execPath, ['-e', script, geminiDir, stateDir], {
+  const coldRaw = execFileSync(process.execPath, ['-e', script, geminiDir, stateDir], {
     encoding: 'utf8',
     maxBuffer: 10 * 1024 * 1024,
   });
-  return JSON.parse(raw);
+  const coldParsed = JSON.parse(coldRaw);
+  const steadyScript = `
+    const { performance } = require('node:perf_hooks');
+    const { IncrementalCollector } = require(${JSON.stringify(path.join(REPO_ROOT, 'src', 'core', 'collector.js'))});
+    const geminiDir = process.argv[1];
+    const stateDir = process.argv[2];
+    const toMB = () => process.memoryUsage().rss / (1024 * 1024);
+    const tReload0 = performance.now();
+    const c2 = new IncrementalCollector({ geminiDir, stateDir, persistIndex: true });
+    c2.scan();
+    const reloadMs = performance.now() - tReload0;
+    const tWarm0 = performance.now();
+    c2.scan();
+    const warmMs = performance.now() - tWarm0;
+    process.stdout.write(JSON.stringify({
+      reloadMs: Number(reloadMs.toFixed(2)),
+      warmMs: Number(warmMs.toFixed(2)),
+      steadyRssMB: Number(toMB().toFixed(2)),
+      loadedFromDisk: c2.loadedFromDisk,
+    }));
+  `;
+  const steadyRaw = execFileSync(process.execPath, ['-e', steadyScript, geminiDir, stateDir], {
+    encoding: 'utf8',
+    maxBuffer: 10 * 1024 * 1024,
+  });
+  const steadyParsed = JSON.parse(steadyRaw);
+  return {
+    ...coldParsed,
+    reloadMs: steadyParsed.reloadMs,
+    warmMs: steadyParsed.warmMs,
+    steadyRssMB: steadyParsed.steadyRssMB,
+    loadedFromDisk: steadyParsed.loadedFromDisk,
+  };
 }
 
 function runLegacyCollectorChild(geminiDir) {
@@ -327,8 +359,9 @@ function runRealGeminiBenchmark(oldBaseline, skipReal) {
       ? {
           coldSpeedupRatio: res.coldMs > 0 ? round2(oldReal.oldCollectColdMs / res.coldMs) : null,
           warmSpeedupRatio: res.warmMs > 0 ? round2(oldReal.oldCollectRepeatForceMs / res.warmMs) : null,
-          restartSpeedupRatio: res.reloadMs > 0 ? round2(oldReal.oldCollectRepeatForceMs / res.reloadMs) : null,
+          restartSpeedupRatio: res.reloadMs > 0 ? round2(oldReal.oldCollectColdMs / res.reloadMs) : null,
           rssReductionRatio: res.peakRssMB > 0 ? round2(oldReal.oldPeakRssMB / res.peakRssMB) : null,
+          steadyRssReductionRatio: res.steadyRssMB > 0 ? round2(oldReal.oldPeakRssMB / res.steadyRssMB) : null,
         }
       : null;
 
@@ -338,6 +371,7 @@ function runRealGeminiBenchmark(oldBaseline, skipReal) {
       newWarmRefreshMs: res.warmMs,
       newRestartLoadMs: res.reloadMs,
       newPeakRssMB: res.peakRssMB,
+      newSteadyRssMB: res.steadyRssMB,
       loadedFromDisk: res.loadedFromDisk,
       summary: res.summary,
       vsOldBaseline: ratios,
@@ -363,8 +397,9 @@ function printSummaryTable(report) {
   lines.push('-'.repeat(header.length));
 
   const loc = report.loc;
-  lines.push(`${pad('Production LOC (core + CLI)', 34)} | ${pad(loc.oldCorePlusRendererLines, 14, true)} | ${pad(loc.newProductionTotalLines, 14, true)} | ${pad(`-${loc.reductionVsCorePlusRendererPct}%`, 14, true)}`);
-  lines.push(`${pad('Repo Total LOC vs New Prod', 34)} | ${pad(loc.oldRepoTotalLines, 14, true)} | ${pad(loc.newProductionTotalLines, 14, true)} | ${pad(`-${loc.reductionVsRepoTotalPct}%`, 14, true)}`);
+  const fmtPct = (v) => (v == null ? 'n/a' : `${v >= 0 ? '-' : '+'}${Math.abs(v)}%`);
+  lines.push(`${pad('Production LOC (core + CLI)', 34)} | ${pad(loc.oldCorePlusRendererLines ?? 'n/a', 14, true)} | ${pad(loc.newProductionTotalLines, 14, true)} | ${pad(fmtPct(loc.reductionVsCorePlusRendererPct), 14, true)}`);
+  lines.push(`${pad('Repo Total LOC vs New Prod', 34)} | ${pad(loc.oldRepoTotalLines ?? 'n/a', 14, true)} | ${pad(loc.newProductionTotalLines, 14, true)} | ${pad(fmtPct(loc.reductionVsRepoTotalPct), 14, true)}`);
 
   const syn = report.synthetic;
   const oldCold = syn.oldLive.skipped ? 'n/a (pruned)' : `${syn.oldLive.oldColdScanMs} ms`;
@@ -384,12 +419,15 @@ function printSummaryTable(report) {
 
   const real = report.realGemini;
   if (!real.skipped) {
-    const oldR = report.oldBaseline.realGeminiDataset;
+    const oldR = report.oldBaseline?.realGeminiDataset || null;
+    const vs = real.vsOldBaseline || null;
+    const mbLabel = oldR?.totalTranscriptMB != null ? `${oldR.totalTranscriptMB} MiB` : `${real.transcriptsCount || '?'} files`;
     lines.push('-'.repeat(header.length));
-    lines.push(`${pad(`Real Cold (${oldR.totalTranscriptMB} MB)`, 34)} | ${pad(`${oldR.oldCollectColdMs} ms`, 14, true)} | ${pad(`${real.newColdFirstScanMs} ms`, 14, true)} | ${pad(`${real.vsOldBaseline.coldSpeedupRatio}x`, 14, true)}`);
-    lines.push(`${pad('Real Warm Refresh (0 changes)', 34)} | ${pad(`${oldR.oldCollectRepeatForceMs} ms`, 14, true)} | ${pad(`${real.newWarmRefreshMs} ms`, 14, true)} | ${pad(`${real.vsOldBaseline.warmSpeedupRatio}x`, 14, true)}`);
-    lines.push(`${pad('Real Restart Index Reload', 34)} | ${pad(`${oldR.oldCollectRepeatForceMs} ms`, 14, true)} | ${pad(`${real.newRestartLoadMs} ms`, 14, true)} | ${pad(`${real.vsOldBaseline.restartSpeedupRatio}x`, 14, true)}`);
-    lines.push(`${pad('Real Peak RSS (isolated)', 34)} | ${pad(`${oldR.oldPeakRssMB} MB`, 14, true)} | ${pad(`${real.newPeakRssMB} MB`, 14, true)} | ${pad(`${real.vsOldBaseline.rssReductionRatio}x`, 14, true)}`);
+    lines.push(`${pad(`Real Cold (${mbLabel})`, 34)} | ${pad(oldR ? `${oldR.oldCollectColdMs} ms` : 'n/a', 14, true)} | ${pad(`${real.newColdFirstScanMs} ms`, 14, true)} | ${pad(vs ? `${vs.coldSpeedupRatio}x` : 'n/a', 14, true)}`);
+    lines.push(`${pad('Real Warm Refresh (0 changes)', 34)} | ${pad(oldR ? `${oldR.oldCollectRepeatForceMs} ms` : 'n/a', 14, true)} | ${pad(`${real.newWarmRefreshMs} ms`, 14, true)} | ${pad(vs ? `${vs.warmSpeedupRatio}x` : 'n/a', 14, true)}`);
+    lines.push(`${pad('Real Restart Index Reload', 34)} | ${pad(oldR ? `${oldR.oldCollectColdMs} ms` : 'n/a', 14, true)} | ${pad(`${real.newRestartLoadMs} ms`, 14, true)} | ${pad(vs ? `${vs.restartSpeedupRatio}x` : 'n/a', 14, true)}`);
+    lines.push(`${pad('Real Peak RSS (cold isolated)', 34)} | ${pad(oldR ? `${oldR.oldPeakRssMB} MB` : 'n/a', 14, true)} | ${pad(`${real.newPeakRssMB} MB`, 14, true)} | ${pad(vs ? `${vs.rssReductionRatio}x` : 'n/a', 14, true)}`);
+    lines.push(`${pad('Real Steady RSS (daemon reload)', 34)} | ${pad(oldR ? `${oldR.oldPeakRssMB} MB` : 'n/a', 14, true)} | ${pad(`${real.newSteadyRssMB} MB`, 14, true)} | ${pad(vs?.steadyRssReductionRatio ? `${vs.steadyRssReductionRatio}x` : 'n/a', 14, true)}`);
   } else {
     const skipLabel = real.reason === '--skip-real flag provided' ? '--skip-real' : 'no ~/.gemini';
     lines.push(`${pad('Real ~/.gemini Benchmark', 34)} | ${pad('baseline', 14, true)} | ${pad('skipped', 14, true)} | ${pad(skipLabel, 14, true)}`);
