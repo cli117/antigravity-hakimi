@@ -1,0 +1,35 @@
+{
+  "capturedAt": "2026-12-08T15:26:41.063Z",
+  "baseCommit": "da5edc5",
+  "nodeVersion": "v21.1.0",
+  "platform": "linux-x64",
+  "loc": {
+    "repoTotalFiles": 86,
+    "repoTotalLines": 94196,
+    "coreMeterLines": 7490,
+    "rendererSrcLines": 19456,
+    "corePlusRendererLines": 26946,
+    "compiledMeterRendererLines": 19461
+  },
+  "realGeminiDataset": {
+    "transcriptsCount": 9277,
+    "conversationsPbCount": 8048,
+    "totalTranscriptBytes": 1443942728,
+    "totalTranscriptMB": 1377.05,
+    "oldCollectColdMs": 15846.12,
+    "oldCollectRepeatForceMs": 16489.64,
+    "oldPeakRssMB": 1031,
+    "oldRssStartMB": 41.3,
+    "oldSummary": {
+      "grandTotalTokens": 48631329065,
+      "totalInputTokens": 3334148008,
+      "totalOutputTokens": 344447488,
+      "totalCacheTokens": 44952733569,
+      "totalSteps": 252819,
+      "totalConversations": 9277,
+      "firstUseDate": "2026-11-12",
+      "activeDaysCount": 27
+    },
+    "oldQuotaCycle500ReconcileMs": 2.45
+  }
+}

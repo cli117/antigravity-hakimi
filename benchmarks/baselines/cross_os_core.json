@@ -1,0 +1,112 @@
+{
+  "generatedAt": "2026-12-08T16:22:03.478Z",
+  "nodeVersion": "v21.1.0",
+  "platform": "linux-x64",
+  "outputPath": "benchmarks/baselines/cross_os_core.json",
+  "oldBaseline": {
+    "capturedAt": "2026-12-08T15:26:41.063Z",
+    "baseCommit": "da5edc5",
+    "nodeVersion": "v21.1.0",
+    "platform": "linux-x64",
+    "loc": {
+      "repoTotalFiles": 86,
+      "repoTotalLines": 94196,
+      "coreMeterLines": 7490,
+      "rendererSrcLines": 19456,
+      "corePlusRendererLines": 26946,
+      "compiledMeterRendererLines": 19461
+    },
+    "realGeminiDataset": {
+      "transcriptsCount": 9277,
+      "conversationsPbCount": 8048,
+      "totalTranscriptBytes": 1443942728,
+      "totalTranscriptMB": 1377.05,
+      "oldCollectColdMs": 15846.12,
+      "oldCollectRepeatForceMs": 16489.64,
+      "oldPeakRssMB": 1031,
+      "oldRssStartMB": 41.3,
+      "oldSummary": {
+        "grandTotalTokens": 48631329065,
+        "totalInputTokens": 3334148008,
+        "totalOutputTokens": 344447488,
+        "totalCacheTokens": 44952733569,
+        "totalSteps": 252819,
+        "totalConversations": 9277,
+        "firstUseDate": "2026-11-12",
+        "activeDaysCount": 27
+      },
+      "oldQuotaCycle500ReconcileMs": 2.45
+    }
+  },
+  "loc": {
+    "newFileCount": 7,
+    "newCoreLines": 1628,
+    "newCliLines": 192,
+    "newProductionTotalLines": 1820,
+    "files": {
+      "src/core/collector.js": 357,
+      "src/core/primitives.js": 255,
+      "src/core/quota-cycle.js": 356,
+      "src/core/server.js": 325,
+      "src/core/storage.js": 116,
+      "src/core/web-ui.js": 219,
+      "bin/hakimi-meter.js": 192
+    },
+    "oldRepoTotalLines": 94196,
+    "oldCorePlusRendererLines": 26946,
+    "oldCoreMeterLines": 7490,
+    "reductionVsRepoTotalPct": 98.07,
+    "reductionVsCorePlusRendererPct": 93.25,
+    "reductionVsCoreMeterPct": 75.7
+  },
+  "synthetic": {
+    "dataset": {
+      "transcriptsCount": 200,
+      "totalSteps": 10000,
+      "totalBytes": 12734218,
+      "totalMB": 12.14
+    },
+    "new": {
+      "coldScanMs": 103.35,
+      "warmNoChangeMs": 1.57,
+      "warmAppend10Ms": 16.59,
+      "warmAppendTailedFiles": 5,
+      "restartLoadMs": 12.9,
+      "peakRssMB": 58.11,
+      "isolatedPeakRssMB": 54.84,
+      "quotaCycle500ReconcileMs": 21.92,
+      "grandTotalTokens": 334463369
+    },
+    "oldLive": {
+      "skipped": true,
+      "reason": "payload/dist/meter-collector.js not present on disk"
+    },
+    "speedup": null
+  },
+  "realGemini": {
+    "skipped": false,
+    "newColdFirstScanMs": 3418.43,
+    "newWarmRefreshMs": 60.5,
+    "newRestartLoadMs": 107.92,
+    "newPeakRssMB": 126.66,
+    "newSteadyRssMB": 99.97,
+    "loadedFromDisk": true,
+    "summary": {
+      "grandTotalTokens": 48974727527,
+      "totalInputTokens": 3355297329,
+      "totalOutputTokens": 346319911,
+      "totalCacheTokens": 45273110287,
+      "totalSteps": 254432,
+      "totalConversations": 9299,
+      "firstUseDate": "2026-11-12",
+      "activeDaysCount": 28
+    },
+    "vsOldBaseline": {
+      "coldSpeedupRatio": 4.64,
+      "warmSpeedupRatio": 272.56,
+      "restartSpeedupRatio": 146.83,
+      "rssReductionRatio": 8.14,
+      "steadyRssReductionRatio": 10.31
+    }
+  }
+}

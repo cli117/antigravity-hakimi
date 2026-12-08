@@ -1,29 +1,31 @@
 {
   "name": "antigravity-hakimi",
-  "version": "1.0.0",
-  "description": "macOS Apple Silicon (ARM64) standalone 哈基米.app patcher with region unlock, context & token viewer, and UI localization",
+  "version": "2.0.0",
+  "description": "Cross-OS (Linux/macOS/Windows) zero-dependency Antigravity token telemetry daemon, quota-cycle engine, offline Web Dashboard, and CLI",
   "engines": {
-    "node": ">=22.4.0"
+    "node": ">=18.0.0"
+  },
+  "main": "src/core/server.js",
+  "bin": {
+    "hakimi-meter": "./bin/hakimi-meter.js"
   },
   "scripts": {
-    "build:renderer": "node scripts/build-renderer.js",
-    "pretest": "node scripts/build-renderer.js",
+    "start": "node bin/hakimi-meter.js serve",
+    "status": "node bin/hakimi-meter.js status",
+    "heatmap": "node bin/hakimi-meter.js heatmap",
+    "quota": "node bin/hakimi-meter.js quota",
     "test": "node --test test/*.test.js",
-    "build:hakimi": "bash ./build-hakimi.sh",
-    "set-icon": "bash ./set-hakimi-icon.sh",
-    "unlock:cli": "node scripts/cli-unlock.js --apply",
-    "unlock:vscode": "node scripts/vscode-unlock.js --apply",
-    "doctor": "node scripts/doctor.js"
+    "bench": "node benchmarks/run_bench.js",
+    "bench:ci": "node benchmarks/run_bench.js --skip-real"
   },
   "keywords": [
     "antigravity",
-    "hakimi",
-    "macos",
-    "arm64",
-    "context-viewer",
-    "context-window",
+    "telemetry",
     "token-tracker",
-    "region-unlock"
+    "quota-cycle",
+    "cross-platform",
+    "sse",
+    "zero-dependency"
   ],
   "license": "MIT"
 }
