@@ -1,4 +1,4 @@
-# AGENTS.md — Cross-OS Hakimi Core (`feat/cross-os-core-100x`)
+# AGENTS.md — Cross-Platform Hakimi Core (`feat/cross-platform-core-daemon`)
 
 Minimal inverted-pyramid rules for the standalone cross-OS telemetry core.
 

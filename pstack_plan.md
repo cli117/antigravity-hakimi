@@ -1,4 +1,4 @@
-# pstack_plan: Cross-OS Hakimi Core (`feat/cross-os-core-100x`)
+# pstack_plan: Cross-Platform Hakimi Core (`feat/cross-platform-core-daemon`)
 
 ## 1. Goal & Falsifiable Exit Predicates
 Extract the genuine telemetry, quota-cycle, and dashboard value of `cli117/antigravity-hakimi` into a **zero-dependency, cross-OS (Linux / macOS / Windows, Node >= 18) headless daemon, Web Dashboard, and CLI** — completely decoupled from macOS `.app` bundling, Electron IPC/DOM injection, and binary unlock patches.
