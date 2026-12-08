@@ -37,7 +37,7 @@ function parseArgs(argv) {
       flags[key] = true;
     } else if (VALUE_FLAGS.has(key)) {
       const val = eq === -1 ? argv[++i] : arg.slice(eq + 1);
-      if (val === undefined || (eq === -1 && val.startsWith('--'))) throw badArgs(`Missing value for --${key}`);
+      if (val === undefined || val.trim() === '' || (eq === -1 && val.startsWith('--'))) throw badArgs(`Missing value for --${key}`);
       flags[key] = val;
     } else throw badArgs(`Unknown flag: --${key}`);
   }
@@ -46,7 +46,8 @@ function parseArgs(argv) {
 }
 
 function parseNum(raw, name, { min, max, integer = false }) {
-  const n = Number(raw);
+  const str = typeof raw === 'string' ? raw.trim() : raw;
+  const n = str === '' || str === null || str === undefined ? Number.NaN : Number(str);
   if (!Number.isFinite(n) || (integer && !Number.isInteger(n)) || n < min || n > max) {
     throw badArgs(`Invalid --${name}: expected ${integer ? 'integer' : 'number'} in [${min}, ${max}]`);
   }
@@ -62,11 +63,17 @@ function formatStatus(snap) {
     `  Today/Month : ${formatTokensK(s.todayTokens)} / ${formatTokensK(s.monthTokens)}  | Cache Hit: ${hit != null ? `${Number(hit).toFixed(1)}%` : '--'}`,
     `  Activity    : ${s.activeDaysCount ?? 0} active days | ${s.totalSteps ?? 0} steps | ${s.totalConversations ?? 0} conversations (CLI ${s.cliConversations ?? '--'} / Desktop ${s.desktopConversations ?? '--'})`,
   ];
-  const models = Object.values(snap.byModel || {}).sort((a, b) => Number(b.total ?? 0) - Number(a.total ?? 0)).slice(0, 5);
+  const rawModels = snap.byModel && typeof snap.byModel === 'object' ? snap.byModel : {};
+  const models = (Array.isArray(rawModels)
+    ? rawModels.filter((m) => m && typeof m === 'object')
+    : Object.entries(rawModels).filter(([, v]) => v && typeof v === 'object').map(([k, v]) => Object.assign({ model: k }, v)))
+    .sort((a, b) => Number(b.total ?? b.totalTokens ?? 0) - Number(a.total ?? a.totalTokens ?? 0))
+    .slice(0, 5);
   if (models.length) {
     lines.push('  Top Models  :');
     for (const m of models) {
-      lines.push(`    - ${String(m.product || m.model || 'unknown').padEnd(26)} ${String(m.vendor || '--').padEnd(10)} ${formatTokensK(m.total).padStart(8)}  (${m.steps ?? 0} steps)`);
+      const tot = Number(m.total ?? m.totalTokens ?? 0);
+      lines.push(`    - ${String(m.product || m.model || m.modelId || 'unknown').padEnd(26)} ${String(m.vendor || '--').padEnd(10)} ${formatTokensK(tot).padStart(8)}  (${m.steps ?? m.calls ?? 0} steps)`);
     }
   }
   return lines.join('\n');
@@ -139,7 +146,12 @@ async function main(argv) {
   if (command === 'heatmap') {
     const weeks = flags.weeks !== undefined ? parseNum(flags.weeks, 'weeks', { min: 1, max: 52, integer: true }) : 12;
     const snap = collectSnapshot(dirOpts);
-    const cells = (snap.heatmap52w || []).slice(-weeks * 7).map((c) => ({ date: String(c.date || ''), tokens: Number(c.tokens ?? 0) }));
+    const rawCells = Array.isArray(snap.heatmap52w) ? snap.heatmap52w
+      : (Array.isArray(snap.heatmap52w?.cells) ? snap.heatmap52w.cells : (Array.isArray(snap.heatmap52w?.days) ? snap.heatmap52w.days : []));
+    const cells = rawCells.slice(-weeks * 7).map((c) => {
+      const tok = Number(c?.tokens ?? c?.totalTokens ?? 0);
+      return { date: String(c?.date || ''), tokens: Number.isFinite(tok) && tok > 0 ? tok : 0 };
+    });
     process.stdout.write(`${flags.json ? JSON.stringify({ weeks, cells }, null, 2) : formatHeatmap(cells, weeks)}\n`);
     return 0;
   }
@@ -156,7 +168,14 @@ async function main(argv) {
     const info = await meter.start();
     process.stdout.write(`Hakimi Meter listening on ${info.url}\n`);
     let stopping = false;
-    const shutdown = () => { if (!stopping) { stopping = true; meter.stop().finally(() => process.exit(0)); } };
+    const shutdown = () => {
+      if (!stopping) {
+        stopping = true;
+        meter.stop()
+          .catch((err) => { process.stderr.write(`${String(err)}\n`); process.exitCode = 1; })
+          .finally(() => process.exit(process.exitCode || 0));
+      }
+    };
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
     return null;
@@ -164,8 +183,10 @@ async function main(argv) {
   throw badArgs(`Unknown command: ${command}`);
 }
 
-main(process.argv.slice(2)).then((code) => { if (typeof code === 'number') process.exit(code); }).catch((err) => {
+main(process.argv.slice(2)).then((code) => {
+  if (typeof code === 'number') process.exitCode = code;
+}).catch((err) => {
   const code = Number.isInteger(err?.exitCode) ? err.exitCode : 1;
   process.stderr.write(`Error: ${err?.message || err}\n${code === 2 ? `\n${USAGE}\n` : ''}`);
-  process.exit(code);
+  process.exitCode = code;
 });

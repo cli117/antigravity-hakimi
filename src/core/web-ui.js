@@ -30,7 +30,7 @@ button:hover{border-color:var(--acc);color:#fff}button:disabled{opacity:.55;curs
 .sec-hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .sec-title{font-size:14px;font-weight:600;color:#f1f5f9}.sec-meta{font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--mut)}
 .hm-wrap{overflow-x:auto;padding-bottom:4px}.hm-grid{display:grid;grid-template-rows:repeat(7,12px);grid-auto-flow:column;grid-auto-columns:12px;gap:3px;width:max-content}
-.hm-cell{width:12px;height:12px;border-radius:2px;background:var(--l0)}.l1{background:var(--l1)}.l2{background:var(--l2)}.l3{background:var(--l3)}.l4{background:var(--l4)}
+.hm-cell{width:12px;height:12px;border-radius:2px;background:var(--l0)}.hm-pad{width:12px;height:12px}.l1{background:var(--l1)}.l2{background:var(--l2)}.l3{background:var(--l3)}.l4{background:var(--l4)}
 .legend{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--mut)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px}
 .cols{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-top:16px}@media(max-width:960px){.cols{grid-template-columns:1fr}}
 .tbl-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px}
@@ -112,14 +112,21 @@ td.num,th.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Con
         cells.push({ date: key, tokens: typeof e === 'number' ? e : Number(e?.totalTokens ?? e?.tokens ?? 0), steps: Number(e?.steps ?? 0) });
       }
     }
-    const maxTok = cells.reduce((m, c) => Math.max(m, Number(c.tokens ?? c.totalTokens ?? 0)), 0);
-    $('hm-grid').innerHTML = cells.map((c) => {
-      const tok = Number(c.tokens ?? c.totalTokens ?? 0);
-      const hasLvl = Number.isInteger(c.level) || Number.isInteger(c.lvl);
-      const lvl = hasLvl ? (c.level ?? c.lvl) : (tok > 0 && maxTok > 0 ? Math.min(4, Math.max(1, Math.ceil((Math.sqrt(tok) / Math.sqrt(maxTok)) * 4))) : 0);
+    if (!cells.length) { $('hm-grid').innerHTML = '<div class="empty">No activity data</div>'; return; }
+    const toTok = (c) => { const n = Number(c?.tokens ?? c?.totalTokens ?? 0); return Number.isFinite(n) && n > 0 ? n : 0; };
+    const maxTok = cells.reduce((m, c) => Math.max(m, toTok(c)), 0);
+    const firstDate = cells[0]?.date;
+    const padDt = typeof firstDate === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(firstDate) ? new Date(firstDate + 'T00:00:00') : null;
+    const pad = padDt && !Number.isNaN(padDt.getTime()) ? padDt.getDay() : 0;
+    const spacers = pad > 0 ? '<div class="hm-pad" aria-hidden="true"></div>'.repeat(pad) : '';
+    $('hm-grid').innerHTML = spacers + cells.map((c) => {
+      const tok = toTok(c);
+      const rawLvl = Number.isInteger(c.level) && c.level >= 0 && c.level <= 4 ? c.level
+        : (Number.isInteger(c.lvl) && c.lvl >= 0 && c.lvl <= 4 ? c.lvl : null);
+      const lvl = rawLvl !== null ? rawLvl : (tok > 0 && maxTok > 0 ? Math.min(4, Math.max(1, Math.ceil((Math.sqrt(tok) / Math.sqrt(maxTok)) * 4))) : 0);
       const tip = (c.date || '') + ': ' + fmtInt(tok) + ' tokens' + (c.steps != null ? ' | ' + fmtInt(c.steps) + ' steps' : '');
-      return '<div class="hm-cell l' + Math.max(0, Math.min(4, lvl)) + '" title="' + esc(tip) + '"></div>';
-    }).join('') || '<div class="empty">No activity data</div>';
+      return '<div class="hm-cell l' + lvl + '" title="' + esc(tip) + '"></div>';
+    }).join('');
   }
 
   function renderModels(snap) {
@@ -131,7 +138,8 @@ td.num,th.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Con
       const inp = Number(m.inputTokens ?? m.input ?? 0), out = Number(m.outputTokens ?? m.output ?? 0);
       const cache = Number(m.cacheTokens ?? m.cacheReadTokens ?? m.cache ?? 0);
       const tot = Number(m.totalTokens ?? m.total ?? (inp + out + cache));
-      const name = m.product && m.product !== m.model ? m.product + ' (' + (m.model || m.modelId || '') + ')' : (m.model || m.modelId || m.product || 'unknown');
+      const mid = m.model || m.modelId || '';
+      const name = m.product && mid && m.product !== mid ? m.product + ' (' + mid + ')' : (mid || m.product || 'unknown');
       return '<tr><td>' + esc(name) + '</td><td>' + esc(m.vendor || '--') + '</td><td class="num">' + esc(fmtTok(inp)) + '</td><td class="num">' + esc(fmtTok(out)) + '</td><td class="num">' + esc(fmtTok(cache)) + '</td><td class="num">' + esc(fmtTok(tot)) + '</td><td class="num">' + esc(fmtInt(m.steps ?? m.calls ?? 0)) + '</td></tr>';
     }).join('') : '<tr><td colspan="7" class="empty">No model usage recorded</td></tr>';
   }
@@ -147,7 +155,7 @@ td.num,th.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Con
     $('k-total').textContent = fmtTok(s.grandTotalTokens ?? s.totalTokens ?? 0);
     $('k-total-sub').textContent = 'In ' + fmtTok(inp) + ' / Out ' + fmtTok(out) + ' / Cache ' + fmtTok(cache);
     $('k-today').textContent = fmtTok(s.todayTokens ?? 0);
-    $('k-today-sub').textContent = 'Steps ' + fmtInt(s.todaySteps ?? s.totalSteps ?? 0);
+    $('k-today-sub').textContent = s.todaySteps != null ? fmtInt(s.todaySteps) + ' steps' : 'today';
     $('k-month').textContent = fmtTok(s.monthTokens ?? 0);
     $('k-month-sub').textContent = s.yearTokens != null ? 'Year ' + fmtTok(s.yearTokens) : 'Total steps ' + fmtInt(s.totalSteps ?? 0);
     $('k-cache').textContent = hitRate != null ? Number(hitRate).toFixed(1) + '%' : '--';
@@ -176,7 +184,8 @@ td.num,th.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Con
         const loc = clampPct(g.localPct ?? g.observedLocalPct ?? g.estimatedLocalPct ?? 0);
         const share = g.localSharePct != null ? ' (' + clampPct(g.localSharePct).toFixed(0) + '% share)' : '';
         const alert = String(g.alertLevel || 'normal').toLowerCase();
-        return '<div class="q-item"><div class="q-top"><span class="q-name">' + esc(g.displayName || g.groupKey || 'group') + ' <span class="tag">' + esc(g.window || g.windowKind || 'cycle') + '</span></span><span class="tag ' + esc(alert) + '">' + esc(alert) + '</span></div>' +
+        const alertCls = String(alert || 'normal').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        return '<div class="q-item"><div class="q-top"><span class="q-name">' + esc(g.displayName || g.groupKey || 'group') + ' <span class="tag">' + esc(g.window || g.windowKind || 'cycle') + '</span></span><span class="tag ' + alertCls + '">' + esc(alert) + '</span></div>' +
           '<div class="track" title="Account ' + acct.toFixed(1) + '% / Local ' + loc.toFixed(1) + '%"><div class="bar-acct" style="width:' + acct.toFixed(1) + '%"></div><div class="bar-loc" style="width:' + loc.toFixed(1) + '%"></div></div>' +
           '<div class="q-stats"><span>Account: ' + acct.toFixed(1) + '% | Local: ' + loc.toFixed(1) + '%' + esc(share) + '</span><span>Weighted: ' + esc(fmtTok(g.weightedTokens ?? g.totalTokens ?? 0)) + (g.resetTime ? ' | Reset: ' + esc(String(g.resetTime).slice(0, 16)) : '') + '</span></div></div>';
       }).join('')).join('') : '<div class="empty">No quota cycle observations yet. POST to /api/v1/quota-cycles/observe to track local share.</div>';
@@ -194,9 +203,10 @@ td.num,th.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Con
   }
 
   $('btn-refresh').addEventListener('click', refreshNow);
-  fetch('/api/v1/quota-cycles').then((r) => r.ok ? r.json() : null).then((d) => d && renderQuota(d)).catch((e) => console.error(e));
+  const loadQuota = () => fetch('/api/v1/quota-cycles').then((r) => r.ok ? r.json() : null).then((d) => d && renderQuota(d)).catch((e) => console.error(e));
+  loadQuota();
   const es = new EventSource('/api/v1/events');
-  es.onopen = () => setSseState('ok', 'Live SSE');
+  es.onopen = () => { setSseState('ok', 'Live SSE'); loadQuota(); };
   es.onerror = () => setSseState('err', 'Reconnecting');
   es.addEventListener('metrics', (e) => { try { renderMetrics(JSON.parse(e.data)); } catch (err) { console.error(err); } });
   es.addEventListener('quota', (e) => { try { renderQuota(JSON.parse(e.data)); } catch (err) { console.error(err); } });

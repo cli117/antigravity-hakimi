@@ -11,7 +11,9 @@ const {
 const { renderDashboardHtml } = require('./web-ui');
 
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_SSE_CLIENTS = 64;
 const SSE_PING_MS = 25000;
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const QUOTA_POST_ROUTES = new Set(['/api/v1/quota-cycles/observe', '/api/v1/quota-cycles/config', '/api/v1/quota-cycles/reset']);
 const PKG_VERSION = (() => { try { return require('../../package.json').version || '1.0.0'; } catch (_err) { return '1.0.0'; } })();
 
@@ -20,6 +22,7 @@ const isPlainObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(
 const fmtHost = (h) => (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h);
 
 function sendJson(res, status, payload, extraHeaders) {
+  if (res.destroyed || res.writableEnded) return;
   const body = Buffer.from(JSON.stringify(payload), 'utf8');
   res.writeHead(status, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store' }, extraHeaders || null));
   res.end(body);
@@ -40,6 +43,8 @@ function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
       }
       chunks.push(buf);
     });
+    req.on('aborted', () => fail(400, 'request_aborted'));
+    req.on('close', () => { if (!settled && !req.complete) fail(400, 'request_aborted'); });
     req.on('error', () => fail(400, 'request_stream_error'));
     req.on('end', () => {
       if (settled) return;
@@ -67,7 +72,8 @@ function createMeterServer(options = {}) {
   const dashboardHtml = Buffer.from(renderDashboardHtml(), 'utf8');
   const startedAt = Date.now(), sseClients = new Set();
   let quotaStore = null, cachedSnapshot = null, lastScanMs = null, scanMode = 'idle';
-  let inFlight = null, inFlightFull = false, pendingFull = null, pollTimer = null, ssePingTimer = null, listening = false;
+  let inFlight = null, inFlightFull = false, pendingFull = null, pollTimer = null, ssePingTimer = null;
+  let listening = false, stopped = false, startPromise = null, closePromise = null;
 
   const getQuotaStore = () => (quotaStore || (quotaStore = loadQuotaCycleStore(resolvedQuotaTarget)));
 
@@ -118,7 +124,7 @@ function createMeterServer(options = {}) {
         const live = await liveQuotaProvider(snap);
         if (isPlainObj(live) && isNonEmptyStr(live.accountEmail) && Array.isArray(live.groups)) {
           const store = getQuotaStore(), email = live.accountEmail.trim();
-          reconcileAccountQuotaCycles(store, email, live.groups, { now: live.now, calls: live.calls });
+          reconcileAccountQuotaCycles(store, email, live.groups, { now: live.now, calls: live.calls, multiAccountDetected: live.multiAccountDetected });
           persistAndPublishQuota(store, email);
         }
       } catch (err) { process.stderr.write(`[hakimi-meter] liveQuotaProvider error: ${err?.message || err}\n`); }
@@ -126,30 +132,61 @@ function createMeterServer(options = {}) {
     return snap;
   }
 
-  function refresh({ full = false } = {}) {
-    const wantFull = Boolean(full);
-    if (inFlight) {
-      if (!wantFull || inFlightFull) return inFlight;
-      // INVARIANT: Coalesce concurrent refreshes and never overlap two scans.
-      if (!pendingFull) pendingFull = inFlight.then(() => null, () => null).then(() => { pendingFull = null; return refresh({ full: true }); });
-      return pendingFull;
-    }
+  function launchScan(wantFull) {
     inFlightFull = wantFull;
     const active = Promise.resolve().then(() => runScan(wantFull)).finally(() => {
-      if (inFlight === active) { inFlight = null; inFlightFull = false; }
+      if (inFlight !== active) return;
+      if (pendingFull && !stopped) {
+        // INVARIANT: Promote queued full scan before clearing inFlight so no incremental scan sneaks ahead.
+        const queued = pendingFull;
+        pendingFull = null;
+        launchScan(true).then(queued.resolve, queued.reject);
+        return;
+      }
+      if (pendingFull) {
+        const queued = pendingFull;
+        pendingFull = null;
+        queued.reject(Object.assign(new Error('server_stopped'), { code: 'server_stopped' }));
+      }
+      inFlight = null;
+      inFlightFull = false;
     });
     return (inFlight = active);
   }
 
+  function refresh({ full = false } = {}) {
+    const wantFull = Boolean(full);
+    if (inFlight) {
+      if (!wantFull || inFlightFull) return inFlight;
+      if (!pendingFull) {
+        let resolve, reject;
+        const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+        pendingFull = { promise, resolve, reject };
+      }
+      return pendingFull.promise;
+    }
+    return launchScan(wantFull);
+  }
+
   function persistAndPublishQuota(store, email) {
-    saveQuotaCycleStore(store, resolvedQuotaTarget);
+    let saved;
+    try { saved = saveQuotaCycleStore(store, resolvedQuotaTarget); }
+    catch (err) { saved = { ok: false, error: err?.message || String(err) }; }
+    if (saved && saved.ok === false) {
+      quotaStore = null;
+      throw Object.assign(new Error(saved.error || 'quota_persist_failed'), { status: 500, code: 'quota_persist_failed' });
+    }
     const summary = buildQuotaCycleSummary(store, email);
-    broadcastSse('quota', summary);
+    broadcastSse('quota', summarizeQuota(store, null));
     return summary;
   }
 
   async function handleRequest(req, res) {
-    const { pathname, searchParams } = new URL(req.url || '/', 'http://127.0.0.1');
+    const rawUrl = req.url || '/';
+    let url = null;
+    if (!rawUrl.startsWith('//')) { try { url = new URL(rawUrl, 'http://127.0.0.1'); } catch (_err) { url = null; } }
+    if (!url || url.origin !== 'http://127.0.0.1') return sendJson(res, 400, { ok: false, error: 'invalid_url' });
+    const { pathname, searchParams } = url;
     const method = (req.method || 'GET').toUpperCase();
 
     if (method === 'GET' && pathname === '/') {
@@ -173,6 +210,7 @@ function createMeterServer(options = {}) {
       return sendJson(res, 200, summarizeQuota(getQuotaStore(), searchParams.get('account')));
     }
     if (method === 'GET' && pathname === '/api/v1/events') {
+      if (sseClients.size >= MAX_SSE_CLIENTS) return sendJson(res, 503, { ok: false, error: 'too_many_sse_clients' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
       if (typeof res.flushHeaders === 'function') res.flushHeaders();
       sseClients.add(res);
@@ -181,9 +219,17 @@ function createMeterServer(options = {}) {
       req.on('close', cleanup); res.on('close', cleanup); res.on('error', cleanup);
       if (cachedSnapshot) sendSse(res, 'metrics', cachedSnapshot);
       else refresh({ full: false }).catch((err) => process.stderr.write(`[hakimi-meter] sse refresh error: ${err?.message || err}\n`));
+      sendSse(res, 'quota', summarizeQuota(getQuotaStore(), null));
       return;
     }
     if (method === 'POST' && QUOTA_POST_ROUTES.has(pathname)) {
+      if (req.headers.origin !== undefined) {
+        let originHost = '';
+        try { originHost = new URL(String(req.headers.origin)).hostname.toLowerCase(); } catch (_err) { originHost = ''; }
+        if (!LOCAL_HOSTS.has(originHost)) return sendJson(res, 403, { ok: false, error: 'forbidden_origin' });
+      }
+      const ct = String(req.headers['content-type'] || '').trim().toLowerCase();
+      if (!/^application\/json(?:\s*;|$)/.test(ct)) return sendJson(res, 415, { ok: false, error: 'unsupported_media_type' });
       const body = await readJsonBody(req);
       if (!isPlainObj(body) || !isNonEmptyStr(body.accountEmail)) return sendJson(res, 400, { ok: false, error: 'invalid_payload' });
       const store = getQuotaStore(), email = body.accountEmail.trim();
@@ -209,38 +255,68 @@ function createMeterServer(options = {}) {
 
   const server = http.createServer((req, res) => {
     handleRequest(req, res).catch((err) => {
+      if (res.destroyed || res.writableEnded) return;
       if (res.headersSent) return res.end();
       const status = Number.isInteger(err?.status) ? err.status : 500;
       sendJson(res, status, { ok: false, error: err?.code || 'internal_error' }, status === 413 ? { Connection: 'close' } : null);
     });
   });
 
-  async function start() {
-    if (!listening) {
-      await new Promise((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(port, host, () => { server.removeListener('error', reject); listening = true; resolve(); });
-      });
-    }
-    const addr = server.address(), boundPort = addr?.port ?? port, boundHost = addr?.address || host;
-    await refresh({ full: false });
-    if (pollIntervalMs > 0 && !pollTimer) {
-      pollTimer = setInterval(() => refresh({ full: false }).catch((e) => process.stderr.write(`[hakimi-meter] poll error: ${e?.message || e}\n`)), pollIntervalMs);
-      pollTimer.unref();
-    }
-    return { host: boundHost, port: boundPort, url: `http://${fmtHost(boundHost)}:${boundPort}` };
+  function closeListeningServer() {
+    if (closePromise) return closePromise;
+    if (!listening) return Promise.resolve();
+    listening = false;
+    closePromise = new Promise((resolve) => {
+      server.close(() => { closePromise = null; resolve(); });
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+    });
+    return closePromise;
+  }
+
+  function start() {
+    if (startPromise) return startPromise;
+    stopped = false;
+    startPromise = (async () => {
+      try {
+        if (!listening) {
+          await new Promise((resolve, reject) => {
+            server.once('error', reject);
+            server.listen(port, host, () => { server.removeListener('error', reject); listening = true; resolve(); });
+          });
+        }
+        const addr = server.address(), boundPort = addr?.port ?? port, boundHost = addr?.address || host;
+        const info = { host: boundHost, port: boundPort, url: `http://${fmtHost(boundHost)}:${boundPort}` };
+        if (stopped) { await closeListeningServer(); return info; }
+        await refresh({ full: false });
+        if (stopped) { await closeListeningServer(); return info; }
+        if (pollIntervalMs > 0 && !pollTimer && !stopped) {
+          pollTimer = setInterval(() => refresh({ full: false }).catch((e) => process.stderr.write(`[hakimi-meter] poll error: ${e?.message || e}\n`)), pollIntervalMs);
+          pollTimer.unref();
+        }
+        return info;
+      } catch (err) {
+        startPromise = null;
+        await closeListeningServer();
+        throw err;
+      }
+    })();
+    return startPromise;
   }
 
   async function stop() {
+    stopped = true;
+    const pendingStart = startPromise;
+    startPromise = null;
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     if (ssePingTimer) { clearInterval(ssePingTimer); ssePingTimer = null; }
     for (const c of Array.from(sseClients)) { if (!c.destroyed && !c.writableEnded) c.end(); }
     sseClients.clear();
+    await closeListeningServer();
+    if (pendingStart) await pendingStart.then(() => null, () => null);
+    while (inFlight) { const cur = inFlight; await cur.then(() => null, () => null); }
     if (typeof activeCollector.flush === 'function') await activeCollector.flush();
     else if (typeof activeCollector._saveIndex === 'function' && activeCollector.persistIndex !== false) activeCollector._saveIndex();
-    if (!listening) return;
-    listening = false;
-    await new Promise((resolve) => { server.close(resolve); if (typeof server.closeAllConnections === 'function') server.closeAllConnections(); });
+    await closeListeningServer();
   }
 
   return { start, stop, refresh, getSnapshot: () => cachedSnapshot, sseClients, server };

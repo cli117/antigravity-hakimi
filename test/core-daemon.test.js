@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 
 const { resolveDataDirs } = require('../src/core/storage');
@@ -106,6 +107,37 @@ function waitFor(predicate, timeoutMs = 1500, intervalMs = 15) {
     };
     check();
   });
+}
+
+function openSseStream(baseUrl) {
+  const u = new URL('/api/v1/events', baseUrl);
+  const events = [];
+  let buffer = '';
+  const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'GET' });
+  const ready = new Promise((resolve, reject) => {
+    req.on('response', (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        buffer += chunk;
+        let idx;
+        while ((idx = buffer.indexOf('\n\n')) !== -1) {
+          const frame = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          let name = null;
+          let dataLine = '';
+          for (const line of frame.split('\n')) {
+            if (line.startsWith('event:')) name = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+          }
+          if (name && dataLine) events.push({ event: name, data: JSON.parse(dataLine) });
+        }
+      });
+      resolve(res);
+    });
+    req.on('error', (err) => { if (err.code !== 'ECONNRESET') reject(err); });
+  });
+  req.end();
+  return { req, events, ready };
 }
 
 test('Cross-OS resolveDataDirs resolves win32, darwin, and linux paths deterministically', () => {
@@ -383,45 +415,16 @@ test('SSE /api/v1/events streams initial metrics, live quota broadcasts, and cle
 
   try {
     const { url } = await meter.start();
-    const u = new URL('/api/v1/events', url);
-    const events = [];
-    let buffer = '';
+    const stream = openSseStream(url);
+    const res = await stream.ready;
+    assert.equal(res.statusCode, 200);
+    assert.match(res.headers['content-type'], /text\/event-stream/i);
 
-    const sseReq = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'GET' });
-    const streamReady = new Promise((resolve, reject) => {
-      sseReq.on('response', (res) => {
-        assert.equal(res.statusCode, 200);
-        assert.match(res.headers['content-type'], /text\/event-stream/i);
-        res.setEncoding('utf8');
-        res.on('data', (chunk) => {
-          buffer += chunk;
-          let idx;
-          while ((idx = buffer.indexOf('\n\n')) !== -1) {
-            const frame = buffer.slice(0, idx);
-            buffer = buffer.slice(idx + 2);
-            let name = null;
-            let dataLine = '';
-            for (const line of frame.split('\n')) {
-              if (line.startsWith('event:')) name = line.slice(6).trim();
-              else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
-            }
-            if (name && dataLine) {
-              events.push({ event: name, data: JSON.parse(dataLine) });
-            }
-          }
-        });
-        resolve(res);
-      });
-      sseReq.on('error', (err) => {
-        if (err.code !== 'ECONNRESET') reject(err);
-      });
-    });
-    sseReq.end();
-    await streamReady;
-
-    await waitFor(() => events.some((e) => e.event === 'metrics'));
-    const initialMetrics = events.find((e) => e.event === 'metrics');
-    assert.equal(initialMetrics.data.summary.grandTotalTokens, 4000);
+    await waitFor(() => stream.events.length >= 2);
+    assert.equal(stream.events[0].event, 'metrics');
+    assert.equal(stream.events[0].data.summary.grandTotalTokens, 4000);
+    assert.equal(stream.events[1].event, 'quota');
+    assert.equal(Array.isArray(stream.events[1].data.groups), true);
     assert.equal(meter.sseClients.size, 1);
 
     const healthOpen = await httpRequest(url, '/api/v1/health');
@@ -441,12 +444,11 @@ test('SSE /api/v1/events streams initial metrics, live quota broadcasts, and cle
     });
     assert.equal(obsRes.status, 200);
 
-    await waitFor(() => events.some((e) => e.event === 'quota'));
-    const quotaEvent = events.find((e) => e.event === 'quota');
-    assert.equal(quotaEvent.data.accountEmail, 'sse@example.com');
+    await waitFor(() => stream.events.some((e) => e.event === 'quota' && e.data.accountEmail === 'sse@example.com'));
+    const quotaEvent = stream.events.find((e) => e.event === 'quota' && e.data.accountEmail === 'sse@example.com');
     assert.equal(quotaEvent.data.groups[0].remainingFraction, 0.72);
 
-    sseReq.destroy();
+    stream.req.destroy();
     await waitFor(() => meter.sseClients.size === 0);
     const healthClosed = await httpRequest(url, '/api/v1/health');
     assert.equal(healthClosed.json.sseClients, 0);
@@ -502,6 +504,348 @@ test('CLI bin/hakimi-meter.js executes status, heatmap, quota, version, help, an
     assert.equal(unknownExitCode, 2);
     assert.match(unknownStderr, /Error:/);
   } finally {
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('CLI exits 2 on empty or whitespace numeric and value flags (never binds port 0)', () => {
+  const cases = [
+    ['serve', '--port='],
+    ['serve', '--port', '   '],
+    ['serve', '--interval='],
+    ['heatmap', '--weeks='],
+    ['quota', '--state-dir='],
+  ];
+  for (const args of cases) {
+    let status = 0;
+    let stderr = '';
+    try {
+      execFileSync(process.execPath, [CLI_BIN, ...args], {
+        encoding: 'utf8',
+        timeout: 3000,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      status = err.status;
+      stderr = String(err.stderr || '');
+    }
+    assert.equal(status, 2, `args ${JSON.stringify(args)} must exit 2`);
+    assert.match(stderr, /Error:/);
+  }
+});
+
+test('Multi-account SSE quota preserves all accounts (no clobber) and emits initial quota on connect', async () => {
+  const fx = createFixtureDirs();
+  const meter = createMeterServer({ host: '127.0.0.1', port: 0, pollIntervalMs: 0, geminiDir: fx.geminiDir, stateDir: fx.stateDir });
+  const nowMs = Date.now();
+  const resetIso = new Date(nowMs + 5 * 86400000).toISOString();
+  const makeObs = (email, groupKey, frac) => ({
+    accountEmail: email,
+    now: nowMs,
+    groups: [{ groupKey, displayName: groupKey, buckets: [{ windowKind: 'weekly', remainingFraction: frac, resetTime: resetIso }] }],
+  });
+
+  try {
+    const { url } = await meter.start();
+    assert.equal((await httpRequest(url, '/api/v1/quota-cycles/observe', { method: 'POST', body: makeObs('alice@example.com', 'claude-weekly', 0.9) })).status, 200);
+    assert.equal((await httpRequest(url, '/api/v1/quota-cycles/observe', { method: 'POST', body: makeObs('bob@example.com', 'gemini-weekly', 0.8) })).status, 200);
+
+    const stream = openSseStream(url);
+    await stream.ready;
+    await waitFor(() => stream.events.length >= 2);
+    assert.equal(stream.events[0].event, 'metrics');
+    assert.equal(stream.events[1].event, 'quota');
+    const initialEmails = (stream.events[1].data.accounts || []).map((a) => a.accountEmail).sort();
+    assert.deepStrictEqual(initialEmails, ['alice@example.com', 'bob@example.com']);
+
+    const upd = await httpRequest(url, '/api/v1/quota-cycles/observe', { method: 'POST', body: makeObs('bob@example.com', 'gemini-weekly', 0.65) });
+    assert.equal(upd.status, 200);
+    await waitFor(() => stream.events.filter((e) => e.event === 'quota').length >= 2);
+    const liveQuota = stream.events.filter((e) => e.event === 'quota').at(-1).data;
+    const liveEmails = (liveQuota.accounts || []).map((a) => a.accountEmail).sort();
+    assert.deepStrictEqual(liveEmails, ['alice@example.com', 'bob@example.com']);
+    const bobEntry = liveQuota.accounts.find((a) => a.accountEmail === 'bob@example.com');
+    assert.equal(bobEntry.groups[0].remainingFraction, 0.65);
+
+    stream.req.destroy();
+    await waitFor(() => meter.sseClients.size === 0);
+  } finally {
+    await meter.stop();
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('HTTP hardening rejects cross-origin CSRF (403), non-JSON POST (415), invalid URL (400), and SSE cap (503)', async () => {
+  const fx = createFixtureDirs();
+  const meter = createMeterServer({ host: '127.0.0.1', port: 0, pollIntervalMs: 0, geminiDir: fx.geminiDir, stateDir: fx.stateDir });
+  const payload = {
+    accountEmail: 'sec@example.com',
+    now: Date.now(),
+    groups: [{ groupKey: 'g1', displayName: 'G1', buckets: [{ windowKind: 'weekly', remainingFraction: 0.8, resetTime: new Date(Date.now() + 86400000).toISOString() }] }],
+  };
+  const openStreams = [];
+
+  try {
+    const { url } = await meter.start();
+
+    const evilOrigin = await httpRequest(url, '/api/v1/quota-cycles/observe', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example' },
+      body: payload,
+    });
+    assert.equal(evilOrigin.status, 403);
+    assert.equal(evilOrigin.json.error, 'forbidden_origin');
+
+    const nullOrigin = await httpRequest(url, '/api/v1/quota-cycles/observe', {
+      method: 'POST',
+      headers: { origin: 'null' },
+      body: payload,
+    });
+    assert.equal(nullOrigin.status, 403);
+    assert.equal(nullOrigin.json.error, 'forbidden_origin');
+
+    const textPlain = await httpRequest(url, '/api/v1/quota-cycles/observe', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(textPlain.status, 415);
+    assert.equal(textPlain.json.error, 'unsupported_media_type');
+
+    const validLocal = await httpRequest(url, '/api/v1/quota-cycles/observe', {
+      method: 'POST',
+      headers: { origin: 'http://127.0.0.1:18797', 'content-type': 'application/json; charset=utf-8' },
+      body: payload,
+    });
+    assert.equal(validLocal.status, 200);
+
+    const u = new URL(url);
+    const protoRel = await new Promise((resolve, reject) => {
+      const req = http.request({ hostname: u.hostname, port: u.port, path: '//evil.example/api/v1/health', method: 'GET' }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(protoRel.status, 400);
+    assert.equal(protoRel.json.error, 'invalid_url');
+
+    for (let i = 0; i < 64; i++) {
+      const s = openSseStream(url);
+      openStreams.push(s);
+      const r = await s.ready;
+      assert.equal(r.statusCode, 200);
+    }
+    assert.equal(meter.sseClients.size, 64);
+
+    const overflow = await httpRequest(url, '/api/v1/events');
+    assert.equal(overflow.status, 503);
+    assert.equal(overflow.json.error, 'too_many_sse_clients');
+
+    for (const s of openStreams) s.req.destroy();
+    await waitFor(() => meter.sseClients.size === 0);
+  } finally {
+    for (const s of openStreams) s.req.destroy();
+    await meter.stop();
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('Aborted POST request mid-body rejects cleanly without hanging server', async () => {
+  const fx = createFixtureDirs();
+  const meter = createMeterServer({ host: '127.0.0.1', port: 0, pollIntervalMs: 0, geminiDir: fx.geminiDir, stateDir: fx.stateDir });
+
+  try {
+    const { url } = await meter.start();
+    const u = new URL('/api/v1/quota-cycles/observe', url);
+    await new Promise((resolve) => {
+      const req = http.request({
+        hostname: u.hostname,
+        port: u.port,
+        path: u.pathname,
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': '120' },
+      });
+      req.on('error', () => resolve());
+      req.on('close', () => resolve());
+      req.write('{"accountEmail":"aborted@ex');
+      setTimeout(() => req.destroy(), 20);
+    });
+
+    const health = await httpRequest(url, '/api/v1/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.ok, true);
+  } finally {
+    await meter.stop();
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('Lifecycle safety deduplicates start(), closes socket on start error, drains inFlight before flush, and keeps pendingFull atomic', async () => {
+  const fx = createFixtureDirs();
+  const realCollector = new IncrementalCollector({ geminiDir: fx.geminiDir, stateDir: fx.stateDir });
+  const events = [];
+  const scanModes = [];
+  let delayMs = 35;
+
+  const collector = {
+    async scan(opts) {
+      events.push('scan_start');
+      scanModes.push(Boolean(opts?.full));
+      await new Promise((r) => setTimeout(r, delayMs));
+      const snap = realCollector.scan(opts);
+      events.push('scan_end');
+      return snap;
+    },
+    async flush() {
+      events.push('flush');
+    },
+  };
+
+  const meter = createMeterServer({ host: '127.0.0.1', port: 0, pollIntervalMs: 0, geminiDir: fx.geminiDir, stateDir: fx.stateDir, collector });
+  const failMeter = createMeterServer({
+    host: '127.0.0.1',
+    port: 0,
+    pollIntervalMs: 0,
+    geminiDir: fx.geminiDir,
+    stateDir: fx.stateDir,
+    collector: { async scan() { throw new Error('initial_scan_boom'); } },
+  });
+
+  try {
+    const [a, b] = await Promise.all([meter.start(), meter.start()]);
+    assert.deepStrictEqual(a, b);
+    assert.equal(scanModes.length, 1, 'concurrent start() calls must deduplicate initial scan');
+
+    scanModes.length = 0;
+    const first = meter.refresh({ full: false });
+    const queuedFull = meter.refresh({ full: true });
+    let sneaked = null;
+    first.then(() => { sneaked = meter.refresh({ full: false }); });
+    await Promise.all([first, queuedFull]);
+    if (sneaked) await sneaked;
+    assert.deepStrictEqual(scanModes, [false, true], 'queued full scan must run atomically before any follow-up incremental scan');
+
+    events.length = 0;
+    delayMs = 50;
+    const inflightScan = meter.refresh({ full: false });
+    await new Promise((r) => setTimeout(r, 10));
+    await meter.stop();
+    await inflightScan.catch(() => null);
+    assert.deepStrictEqual(events, ['scan_start', 'scan_end', 'flush'], 'stop() must drain inFlight before flushing collector');
+    assert.equal(meter.server.listening, false);
+
+    await assert.rejects(() => failMeter.start(), /initial_scan_boom/);
+    assert.equal(failMeter.server.listening, false, 'failed start() must close listening server so no socket leaks');
+  } finally {
+    await meter.stop();
+    await failMeter.stop();
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('Dashboard HTML script aligns heatmap weekdays, sanitizes invalid metrics/alerts, and refetches quota on SSE open', async () => {
+  const fx = createFixtureDirs();
+  const meter = createMeterServer({ host: '127.0.0.1', port: 0, pollIntervalMs: 0, geminiDir: fx.geminiDir, stateDir: fx.stateDir });
+
+  try {
+    const { url } = await meter.start();
+    const htmlRes = await httpRequest(url, '/');
+    const scriptMatch = htmlRes.text.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch, 'dashboard HTML must embed inline script');
+
+    const dom = new Map();
+    const getEl = (id) => {
+      if (!dom.has(id)) dom.set(id, { id, textContent: '', innerHTML: '', className: '', disabled: false, addEventListener() {} });
+      return dom.get(id);
+    };
+    const fetches = [];
+    let esInstance = null;
+    class FakeEventSource {
+      constructor(target) { this.target = target; this.listeners = {}; esInstance = this; }
+      addEventListener(name, fn) { this.listeners[name] = fn; }
+    }
+    const sandbox = {
+      document: { getElementById: getEl },
+      EventSource: FakeEventSource,
+      fetch: (u) => { fetches.push(u); return Promise.resolve({ ok: true, json: async () => ({ groups: [] }) }); },
+      console,
+    };
+    vm.runInNewContext(scriptMatch[1], sandbox);
+
+    esInstance.listeners.metrics({
+      data: JSON.stringify({
+        summary: { grandTotalTokens: 1000, todayTokens: 200, totalSteps: 999 },
+        heatmap52w: [
+          { date: '2026-12-09', tokens: Number.NaN, level: 99 },
+          { date: '2026-12-10', tokens: 500, level: -1 },
+        ],
+        byModel: { '': { product: 'Gemini', total: 500, steps: 2 } },
+      }),
+    });
+    assert.equal(getEl('k-today-sub').textContent, 'today');
+    assert.equal((getEl('hm-grid').innerHTML.match(/class="hm-pad"/g) || []).length, 3, 'Wednesday 2026-12-09 must emit 3 leading spacers');
+    assert.equal(getEl('hm-grid').innerHTML.includes('l99'), false);
+    assert.equal(getEl('hm-grid').innerHTML.includes('l-1'), false);
+    assert.equal(getEl('hm-grid').innerHTML.includes('NaN'), false);
+    assert.equal(getEl('models-body').innerHTML.includes('Gemini ()'), false);
+
+    esInstance.listeners.metrics({
+      data: JSON.stringify({ summary: { grandTotalTokens: 1000, todayTokens: 200, todaySteps: 7, totalSteps: 999 } }),
+    });
+    assert.equal(getEl('k-today-sub').textContent, '7 steps');
+
+    esInstance.listeners.quota({
+      data: JSON.stringify({
+        accountEmail: 'ui@example.com',
+        groups: [{ groupKey: 'g1', displayName: 'G1', window: 'weekly', accountUsedPct: 40, localPct: 20, alertLevel: 'WARN " onclick="x' }],
+      }),
+    });
+    assert.match(getEl('quota-body').innerHTML, /class="tag warnonclickx"/);
+
+    const beforeCount = fetches.length;
+    esInstance.onopen();
+    assert.equal(fetches.length, beforeCount + 1);
+    assert.equal(fetches.at(-1), '/api/v1/quota-cycles');
+  } finally {
+    await meter.stop();
+    fs.rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test('Quota store write failure returns 500 and resets in-memory cache so state never diverges from disk', async () => {
+  const fx = createFixtureDirs();
+  const blockedFile = path.join(fx.stateDir, 'blocked_quota.json');
+  fs.mkdirSync(blockedFile);
+  const meter = createMeterServer({
+    host: '127.0.0.1',
+    port: 0,
+    pollIntervalMs: 0,
+    geminiDir: fx.geminiDir,
+    stateDir: fx.stateDir,
+    quotaStorePath: blockedFile,
+  });
+
+  try {
+    const { url } = await meter.start();
+    const res = await httpRequest(url, '/api/v1/quota-cycles/observe', {
+      method: 'POST',
+      body: {
+        accountEmail: 'fail@example.com',
+        now: Date.now(),
+        groups: [{ groupKey: 'g1', displayName: 'G1', buckets: [{ windowKind: 'weekly', remainingFraction: 0.5, resetTime: new Date(Date.now() + 86400000).toISOString() }] }],
+      },
+    });
+    assert.equal(res.status, 500);
+    assert.equal(res.json.error, 'quota_persist_failed');
+
+    const after = await httpRequest(url, '/api/v1/quota-cycles');
+    assert.equal(after.status, 200);
+    assert.equal(after.json.groups.length, 0, 'failed write must clear mutated in-memory quotaStore');
+  } finally {
+    await meter.stop();
     fs.rmSync(fx.root, { recursive: true, force: true });
   }
 });
