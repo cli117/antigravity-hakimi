@@ -474,7 +474,7 @@ function main() {
     generatedAt: new Date().toISOString(),
     nodeVersion: process.version,
     platform: `${process.platform}-${process.arch}`,
-    outputPath: opts.outPath,
+    outputPath: (path.relative(REPO_ROOT, opts.outPath) || path.basename(opts.outPath)).replace(/\\/g, '/'),
     oldBaseline,
     loc,
     synthetic,
