@@ -4,9 +4,9 @@
 Extract the genuine telemetry, quota-cycle, and dashboard value of `cli117/antigravity-hakimi` into a **zero-dependency, cross-OS (Linux / macOS / Windows, Node >= 18) headless daemon, Web Dashboard, and CLI** — completely decoupled from macOS `.app` bundling, Electron IPC/DOM injection, and binary unlock patches.
 
 Falsifiable exit predicates:
-1. **Semantic Parity**: On real `~/.gemini` transcripts (9,277 files / 1.38 GB), incremental & cold scans produce exact token/step/conversation parity against the original `meter-collector.js` baseline (modulo live concurrent turns appended after baseline capture).
-2. **Code Compression**: Total production source LOC reduced by **>= 40x** vs baseline repo (`94,196` LOC) and **>= 10x** vs original meter+renderer core (`~24,600` LOC), with `unslop_scan.py` reporting **0 findings**.
-3. **Performance & Memory**: On real `~/.gemini` (9,277 files / 1.38 GB), warm incremental refresh & persistent-index cold restart achieve **>= 100x speedup** vs original `16,489 ms` / `15,846 ms` baseline, and peak RSS drops by **>= 10x** vs `1,031 MB` baseline; all measurements persisted in `benchmarks/baselines/cross_os_core.json`.
+1. **Semantic Parity**: On real `~/.gemini` transcripts (9,277 files / 1,377.05 MiB [1.34 GiB]), incremental & cold scans produce exact token/step/conversation parity against the original `meter-collector.js` baseline (modulo live concurrent turns appended after baseline capture).
+2. **Code Compression**: Total production source LOC reduced by **>= 40x** vs baseline repo (`94,196` LOC) and **>= 10x** vs original meter+renderer core (`26,946` LOC), with `unslop_scan.py` reporting **0 findings**.
+3. **Performance & Memory**: On real `~/.gemini` (9,277 files / 1,377.05 MiB [1.34 GiB]), warm incremental refresh & persistent-index cold restart achieve **>= 100x speedup** vs original `16,489 ms` / `15,846 ms` baseline, and peak RSS drops by **>= 10x** vs `1,031 MB` baseline; all measurements persisted in `benchmarks/baselines/cross_os_core.json`.
 4. **Stability & Invariants**: `node --test test/*.test.js` 100% green, including generative property-based tests (hundreds of randomized cases) proving incremental tail equivalence, live/transcript deduplication (`ee2fa27`), cross-device quota-drop bounds (`b6133d3`), and atomic crash recovery.
 
 ## 2. Constraints & Blast Radius
