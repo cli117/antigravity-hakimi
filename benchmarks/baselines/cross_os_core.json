@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T16:17:35.817Z",
+  "generatedAt": "2026-12-08T16:21:34.989Z",
   "nodeVersion": "v21.1.0",
   "platform": "linux-x64",
   "outputPath": "/home/liangweiyu/antigravity-hakimi/benchmarks/baselines/cross_os_core.json",
@@ -67,14 +67,14 @@
       "totalMB": 12.14
     },
     "new": {
-      "coldScanMs": 86.47,
-      "warmNoChangeMs": 1.16,
-      "warmAppend10Ms": 10.83,
+      "coldScanMs": 81.6,
+      "warmNoChangeMs": 2.1,
+      "warmAppend10Ms": 13.15,
       "warmAppendTailedFiles": 5,
-      "restartLoadMs": 9.78,
-      "peakRssMB": 56.52,
-      "isolatedPeakRssMB": 52.99,
-      "quotaCycle500ReconcileMs": 17.1,
+      "restartLoadMs": 8.99,
+      "peakRssMB": 59.04,
+      "isolatedPeakRssMB": 52.86,
+      "quotaCycle500ReconcileMs": 17.78,
       "grandTotalTokens": 334463369
     },
     "oldLive": {
@@ -85,28 +85,28 @@
   },
   "realGemini": {
     "skipped": false,
-    "newColdFirstScanMs": 3377.17,
-    "newWarmRefreshMs": 56.76,
-    "newRestartLoadMs": 101.16,
-    "newPeakRssMB": 131.38,
-    "newSteadyRssMB": 102.12,
+    "newColdFirstScanMs": 3225.2,
+    "newWarmRefreshMs": 55.12,
+    "newRestartLoadMs": 115.32,
+    "newPeakRssMB": 127.99,
+    "newSteadyRssMB": 100.9,
     "loadedFromDisk": true,
     "summary": {
-      "grandTotalTokens": 48954157964,
-      "totalInputTokens": 3353582743,
-      "totalOutputTokens": 346223727,
-      "totalCacheTokens": 45254351494,
-      "totalSteps": 254320,
-      "totalConversations": 9298,
+      "grandTotalTokens": 48972237931,
+      "totalInputTokens": 3355265949,
+      "totalOutputTokens": 346315044,
+      "totalCacheTokens": 45270656938,
+      "totalSteps": 254421,
+      "totalConversations": 9299,
       "firstUseDate": "2026-11-12",
       "activeDaysCount": 28
     },
     "vsOldBaseline": {
-      "coldSpeedupRatio": 4.69,
-      "warmSpeedupRatio": 290.52,
-      "restartSpeedupRatio": 156.64,
-      "rssReductionRatio": 7.85,
-      "steadyRssReductionRatio": 10.1
+      "coldSpeedupRatio": 4.91,
+      "warmSpeedupRatio": 299.16,
+      "restartSpeedupRatio": 137.41,
+      "rssReductionRatio": 8.06,
+      "steadyRssReductionRatio": 10.22
     }
   }
 }
