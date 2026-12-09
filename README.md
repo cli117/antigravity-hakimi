@@ -171,6 +171,28 @@ bash ./set-hakimi-icon.sh --restore --restart
 
 ---
 
+## 可选功能 · 让 Gemini 委派给 Codex
+
+在本机 Git 项目中，Gemini 可以把具体任务交给已登录的 [Codex CLI](https://developers.openai.com/codex/noninteractive/)，读取执行进度和回复，再检查差异、运行测试，或用同一个会话编号继续修改。
+
+在仓库根目录运行以下命令安装 [hakimi-codex 技能](skills/hakimi-codex/SKILL.md)。需要 Node.js 和已登录的 Codex CLI。安装独立于桌面构建，哈基米和官方 Antigravity 共用该用户级技能，无需修改应用包或登录配置。
+
+```bash
+npm run skill:codex -- install
+# 不再使用时可卸载
+npm run skill:codex -- uninstall
+```
+
+新建会话，明确指定要交给 Codex 的任务。例如：
+
+- **只读审查**　「用 hakimi-codex 让 Codex 审查当前改动，你复核后列出问题。」
+- **实现与验收**　「让 Codex 修复这个问题并补测试，不提交。你检查 diff 并独立跑测试。」
+- **继续修改**　「让刚才的 Codex 继续补空输入用例，把验证结果告诉我。」
+
+技能调用 `codex exec`，默认请求只读沙盒，明确要改代码时使用 `--write` 请求工作区写入。两端沿用各自的登录和用量。任务和相关代码可能发送到 Codex 配置的服务，回复会返回 Gemini，请先确认项目允许共享。终端权限仍由各自客户端控制。
+
+技能安装在 `~/.gemini/config/skills/hakimi-codex/`。找不到 CLI 时，可在终端环境中设置 `HAKIMI_CODEX_BIN` 为绝对路径。安装和卸载遇到内容不同的同名目录都会停止，升级前请先备份并移走旧目录。
+
 ## 开发与测试
 
 ```bash
