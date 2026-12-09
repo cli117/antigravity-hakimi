@@ -1378,7 +1378,8 @@
     #cx-message:not(:empty){padding:12px;background:var(--ag-bg-subcard);border-radius:7px;margin:8px 0}
     #cx-sessions{width:100%;padding:7px}
     #cx-sessions option{color:CanvasText;background:Canvas}
-    #cx-model{margin-top:9px}
+    #cx-phase{margin-top:8px;font-weight:600}
+    #cx-model{margin-top:6px}
     #cx-id{display:block;margin:1px 0 8px;font-size:11.5px}
     #cx-turns details{margin-top:10px;background:var(--ag-bg-card);border:1px solid var(--ag-border-card);border-radius:9px}
     #cx-turns summary{padding:10px 12px;cursor:pointer}

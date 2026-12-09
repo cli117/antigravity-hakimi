@@ -1,5 +1,6 @@
   // Refresh only the visible tab. A late response must never repopulate a closed or changed view.
   let cxEpoch = 0, cxBusy = false, cxNext = 0, cxLimit = 6;
+  let cxPinned = false;
   let cxId = '', cxResume = '', cxSignature = '';
   function codexVisible() {
     return !state.disposed && !document.hidden && activeContextTab === 'codex' &&
@@ -19,6 +20,7 @@
     setCodexBusy(false);
     cxNext = 0;
     cxId = '';
+    cxPinned = false;
     cxLimit = 6;
     clearCodexDetails();
     el('cx-sessions').replaceChildren();
@@ -66,7 +68,7 @@
   }
 
   function renderCodexPanel(data) {
-    const signature = currentPanelLanguage + JSON.stringify(data);
+    const signature = currentPanelLanguage + cxPinned + JSON.stringify(data);
     if (signature === cxSignature) return;
     const same = cxResume && cxResume === data.resume;
     const expanded = new Map();
@@ -79,12 +81,16 @@
     const project = el('cx-project');
     project.title = data.cwd || '';
     project.textContent = data.cwd?.split('/').pop() || data.cwd || t('cx.project');
-    el('cx-follow').hidden = !data.manual;
+    const pinned = data.linked && cxPinned;
+    el('cx-scope').textContent = t(pinned ? 'cx.pinned' : data.linked ? 'cx.linked'
+      : data.error === 'noWorkspace' ? 'cx.waiting' : 'cx.scope');
+    el('cx-follow').hidden = !data.manual && !pinned;
+    el('cx-follow').textContent = t(pinned ? 'cx.latest' : 'cx.follow');
     const select = el('cx-sessions');
     const sessions = data.sessions || [];
     select.hidden = !sessions.length;
     select.replaceChildren(...sessions.map(row => {
-      const option = cxNode('option', cxDate(row.updatedAt) + ' · ' + (row.title || row.id));
+      const option = cxNode('option', [cxDate(row.updatedAt), row.title || row.id].filter(Boolean).join(' · '));
       option.value = row.id;
       return option;
     }));
@@ -97,6 +103,9 @@
     el('cx-message').textContent = message ? t('cx.' + message) : '';
     if (cxId) {
       el('cx-detail').hidden = false;
+      el('cx-phase').hidden = !data.phase;
+      el('cx-phase').textContent = data.phase ? t('cx.delegation', { state: t('cx.' + data.phase) }) : '';
+      el('cx-copy-resume').hidden = !data.resume;
       const model = sessions.find(row => row.id === cxId)?.model || 'Codex';
       el('cx-model').textContent = data.turns.length
         ? model + ' · ' + t('cx.turnCount', { n: data.turns.length }) : model;
@@ -127,12 +136,12 @@
     if (action || !cxSignature) el('cx-message').textContent = t('cx.loading');
     try {
       const data = await window.contextMeterAPI.getCodexSessions({
-        action, id: switching ? '' : cxId, limit: switching ? 6 : cxLimit,
+        action, id: !switching && cxPinned ? cxId : '', limit: switching ? 6 : cxLimit,
       });
       if (epoch !== cxEpoch || pathname !== location.pathname || !codexVisible()) return;
       el('cx-message').textContent = previous;
       if (data?.error === 'cancelled') return;
-      if (switching) cxLimit = 6;
+      if (switching) { cxLimit = 6; cxPinned = false; }
       renderCodexPanel(data);
     } catch {
       if (epoch === cxEpoch && codexVisible()) renderCodexPanel({ ok: false, error: 'unavailable' });
@@ -149,6 +158,7 @@
   el('cx-follow')?.addEventListener('click', () => syncCodexPanel('follow'));
   el('cx-refresh')?.addEventListener('click', () => syncCodexPanel('refresh'));
   el('cx-sessions')?.addEventListener('change', () => {
+    cxPinned = true;
     cxId = el('cx-sessions').value;
     cxLimit = 6;
     clearCodexDetails();

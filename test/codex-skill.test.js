@@ -58,7 +58,7 @@ test('delegation preserves stdin and cwd, defaults to read-only and resumes only
   ]) {
     const result = run(runner, args, task);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout.trim(), `session ${id}\ndone`);
+    assert.equal(result.stdout.trim().replace(/(hakimi-codex started [\da-f-]+) \d+/, '$1'), `session ${id}\nhakimi-codex started ${id}\ndone\nhakimi-codex completed ${id}`);
     const received = JSON.parse(fs.readFileSync(path.join(cwd, 'received.json'), 'utf8'));
     assert.equal(received.task, task);
     assert.deepEqual(received.args, ['exec', '--json', '--sandbox', mode, '-c', 'approval_policy="never"', ...tail]);

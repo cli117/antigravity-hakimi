@@ -131,26 +131,45 @@ function summarizeTurn(turn, cwd) {
 async function readSessions(cwd, options = {}, deps = {}) {
   const cli = deps.cli || findCli();
   const call = deps.call || connect(cli);
+  // The main process supplies links from this conversation. Never use a renderer
+  // ID as a lookup key until it matches a verified link or a project listing.
+  const links = options.links;
+  const scope = links ? { includedThreadIds: links.map(link => link.id) } : { cwd };
   const list = await call('thread/list', {
-    cwd, sourceKinds: ['exec'], sortKey: 'updated_at', limit: 50, useStateDbOnly: true,
+    ...scope, sourceKinds: ['exec'], sortKey: 'updated_at', limit: 50, useStateDbOnly: true,
   });
-  // Never pass an arbitrary renderer-provided thread ID to the history reader.
-  const sessions = list.data.filter(row => row.cwd === cwd && row.source === 'exec' && ID.test(row.id))
-    .map(row => ({ id: row.id, title: clip(row.name || row.preview, 100), updatedAt: row.updatedAt,
-      model: clip(row.model, 80) }));
-  const selected = options.id ? sessions.find(row => row.id === options.id) : sessions[0];
+  const rows = list.data.filter(row => row.source === 'exec' && ID.test(row.id) &&
+    typeof row.cwd === 'string' && path.isAbsolute(row.cwd) && (links ? scope.includedThreadIds.includes(row.id) : row.cwd === cwd));
+  const sessions = rows.map(row => ({
+    id: row.id, title: clip(row.name || row.preview, 100), updatedAt: row.updatedAt, model: clip(row.model, 80),
+  }));
+  if (links) {
+    // A new exec session may announce its ID before Codex has indexed the first turn.
+    for (const link of links) {
+      if (!sessions.some(row => row.id === link.id)) sessions.push({ id: link.id });
+    }
+    sessions.sort((a, b) => scope.includedThreadIds.indexOf(a.id) - scope.includedThreadIds.indexOf(b.id));
+  }
+  const selected = sessions.find(row => row.id === options.id) || (links || !options.id ? sessions[0] : null);
   if (!selected) return { cwd, sessions, selected: null, turns: [] };
+  const phase = links?.find(link => link.id === selected.id)?.phase || '';
+  cwd = rows.find(row => row.id === selected.id)?.cwd;
+  if (!cwd) return { sessions, selected: selected.id, phase, turns: [], detailError: 'indexing' };
   const limit = Math.min(30, Math.max(1, Number.isInteger(options.limit) ? options.limit : 6));
   const detail = {
-    cwd, sessions, selected: selected.id,
+    cwd, sessions, selected: selected.id, phase,
     resume: 'cd -- ' + quote(cwd) + ' && ' + quote(cli) + ' resume ' + selected.id,
   };
   try {
     const page = await call('thread/turns/list', {
       threadId: selected.id, sortDirection: 'desc', itemsView: 'full', limit,
     });
+    const turns = page.data.map(turn => summarizeTurn(turn, cwd));
+    // A separate app-server reconstructs an unfinished exec rollout as
+    // interrupted. Only correct the newest turn while its delegate is alive.
+    if (phase === 'inProgress' && turns[0]?.status === 'interrupted') turns[0].status = 'inProgress';
     return {
-      ...detail, turns: page.data.map(turn => summarizeTurn(turn, cwd)),
+      ...detail, turns,
       more: Boolean(page.nextCursor) && limit < 30,
     };
   } catch (err) {

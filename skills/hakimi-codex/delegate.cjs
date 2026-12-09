@@ -56,6 +56,7 @@ async function main() {
   child.stdin.end(prompt);
 
   // Forward progress and agent replies, without echoing command output or reasoning.
+  let thread = '';
   let complete = false;
   let replied = false;
   let failure = '';
@@ -64,7 +65,12 @@ async function main() {
     let event;
     try { event = JSON.parse(line); } catch { return; }
     const { type, item } = event;
-    if (type === 'thread.started') console.log(`session ${event.thread_id}`);
+    if (type === 'thread.started' && sessionId.test(event.thread_id)) {
+      thread = event.thread_id;
+      // Antigravity saves stdout under the invoking conversation, including projectless chats.
+      console.log('session ' + thread);
+      console.log('hakimi-codex started ' + thread + ' ' + process.pid);
+    }
     if (type === 'item.started' && item?.type === 'command_execution') console.log('Codex 正在执行命令');
     if (type === 'item.completed' && item?.type === 'file_change') console.log('Codex 已修改文件');
     if (type === 'item.completed' && item?.type === 'agent_message' && item.text?.trim()) {
@@ -76,7 +82,9 @@ async function main() {
     if (type === 'error') diagnostic = event.message || diagnostic;
   });
   const { code, signal } = await done;
-  if (code !== 0 || failure || !complete || !replied) {
+  const failed = code !== 0 || !!failure || !complete || !replied;
+  if (thread) console.log('hakimi-codex ' + (failed ? 'failed ' : 'completed ') + thread);
+  if (failed) {
     throw new Error(failure || diagnostic.trim() ||
       `Codex 未返回完整结果 (${signal || code})。请检查 Git 工作目录、CLI 版本和 codex login status。`);
   }

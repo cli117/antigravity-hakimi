@@ -1666,7 +1666,7 @@ function getElectronShellSafe(deps = {}) {
   }
 }
 
-// Only the current local conversation or a native folder picker can grant project scope.
+// Only main-process evidence from the current conversation or a native folder choice grants access.
 const codexFolders = new WeakMap();
 async function handleCodexSessions(event, payload = {}, deps = {}) {
   const local = deps.isLocalMainFrameSender || isLocalMainFrameSender;
@@ -1686,9 +1686,17 @@ async function handleCodexSessions(event, payload = {}, deps = {}) {
       cwd = result.filePaths[0];
       codexFolders.set(sender, { route, cwd });
     }
+    const read = deps.readSessions || require('./meter-codex').readSessions;
+    const options = { id: payload?.id, limit: payload?.limit };
     if (!cwd) {
       const cascadeId = route.match(/^\/c\/([a-f\d-]{36})(?:\/|$)/i)?.[1];
       if (!cascadeId) return { ok: false, error: 'noWorkspace' };
+      const find = deps.findDelegations || require('./meter-codex-links').findDelegations;
+      const links = await find(cascadeId);
+      if (links.length) {
+        const data = await read(null, { ...options, links });
+        return { ok: true, linked: true, manual: false, ...data };
+      }
       const runner = deps.runner || require('./meter-shell-runner');
       const result = await runner.resolveConversationCwd({
         cascadeId, callRpc: await resolveLocalRpcCallerForCodeRun(deps),
@@ -1696,8 +1704,7 @@ async function handleCodexSessions(event, payload = {}, deps = {}) {
       if (!result.ok || result.cwdSource !== 'workspace') return { ok: false, error: 'noWorkspace' };
       cwd = result.cwd;
     }
-    const read = deps.readSessions || require('./meter-codex').readSessions;
-    const data = await read(cwd, { id: payload?.id, limit: payload?.limit });
+    const data = await read(cwd, options);
     return { ok: true, manual: codexFolders.has(sender), ...data };
   } catch (err) {
     const error = ['missingCli', 'tooLarge'].includes(err.message) ? err.message : 'unavailable';

@@ -65,6 +65,7 @@ const PAYLOAD_FILES = [
   'meter-cli-unlock.js',
   'meter-collector.js',
   'meter-codex.js',
+  'meter-codex-links.js',
   'meter-core.js',
   'meter-enhance.js',
   'meter-file-actions.js',

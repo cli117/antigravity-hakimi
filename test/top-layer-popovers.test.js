@@ -707,3 +707,38 @@ test('Codex tab reads on demand, renders history as text and discards responses 
   assert.equal(reads, 2);
   h.api.dispose();
 });
+
+test('Codex follows a new delegation automatically, supports pinning and returns to latest', async () => {
+  let ids = ['first'];
+  const requests = [];
+  const h = createRendererHarness({ extraApi: { getCodexSessions: async payload => {
+    requests.push(payload);
+    const selected = payload.id || ids[0];
+    return {
+      ok: true, linked: true, selected, sessions: ids.map(id => ({ id })), turns: [],
+      phase: 'inProgress', detailError: 'indexing',
+    };
+  } } });
+  const el = id => h.shadow.getElementById(id);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  await el('badge').click();
+  await el('tab-ctx-codex').click();
+  await flush();
+  assert.equal(el('cx-id').textContent, 'first');
+  assert.equal(el('cx-copy-resume').hidden, true);
+  assert.match(el('cx-scope').textContent, /自动关联/);
+  ids = ['second', 'first'];
+  await el('cx-refresh').click();
+  await flush();
+  assert.equal(el('cx-id').textContent, 'second');
+  el('cx-sessions').value = 'first';
+  for (const fn of el('cx-sessions')._listeners.get('change')) fn();
+  await flush();
+  assert.equal(requests.at(-1).id, 'first');
+  assert.equal(el('cx-follow').hidden, false);
+  await el('cx-follow').click();
+  await flush();
+  assert.equal(el('cx-id').textContent, 'second');
+  assert.equal(el('cx-follow').hidden, true);
+  h.api.dispose();
+});
