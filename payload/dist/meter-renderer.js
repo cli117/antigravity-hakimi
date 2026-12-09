@@ -1400,7 +1400,7 @@
     .ag-vendor-dot{width:7px;height:7px;border-radius:999px;display:inline-block;flex-shrink:0;background:var(--ag-text-muted)}
     .ag-dropdown-badge{font-size:9.5px;padding:0 5px;border-radius:9px;background:rgba(56,189,248,0.14);color:var(--ag-link,#38bdf8);border:1px solid rgba(56,189,248,0.3);margin-left:4px;flex-shrink:0}
 
-    .ctx-tabs-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:7px;padding:3px;margin-bottom:9px;box-sizing:border-box;width:100%}
+    .ctx-tabs-bar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:7px;padding:3px;margin-bottom:9px;box-sizing:border-box;width:100%}
     .ctx-tab-btn{display:flex;align-items:center;justify-content:center;min-width:0;border:1px solid transparent;background:transparent;color:var(--ag-text-muted);font-size:11.5px;font-weight:500;padding:5px 4px;border-radius:5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background-color .15s ease,color .15s ease,border-color .15s ease,transform .05s ease}
     .ctx-tab-btn:hover{color:var(--ag-text-primary);background:rgba(255,255,255,0.05)}
     .ctx-tab-btn:active{transform:scale(0.97);background:rgba(255,255,255,0.08)}
@@ -1423,6 +1423,36 @@
     .ag-modal-feedback{font-size:11px;line-height:1.4;padding:6px 8px;border-radius:5px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);color:var(--ag-text-primary)}
     .ag-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
     .ctx-tab-pane[hidden]{display:none!important}
+    #tab-ctx-codex[hidden],#pane-ctx-codex [hidden]{display:none!important}
+    #pane-ctx-codex{color:var(--ag-text-primary);font-size:12px;line-height:1.55;user-select:text;overflow-wrap:anywhere}
+    #pane-ctx-codex .cx-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    #cx-project{flex:1;min-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+    #pane-ctx-codex button,#cx-sessions{font:inherit;color:inherit;border:1px solid var(--ag-border-card);border-radius:6px;background:var(--ag-bg-card);padding:4px 9px;cursor:pointer}
+    #pane-ctx-codex button:hover,#cx-sessions:hover{border-color:var(--primary,#38bdf8)}
+    #pane-ctx-codex :focus-visible{outline:2px solid var(--primary,#38bdf8);outline-offset:1px}
+    #cx-follow,#cx-more{margin-top:7px}
+    #pane-ctx-codex .cx-muted,#cx-feedback{color:var(--ag-text-muted);font-size:11.5px}
+    #pane-ctx-codex p{margin:7px 0 10px;white-space:pre-wrap}
+    #cx-message:not(:empty){padding:12px;background:var(--ag-bg-subcard);border-radius:7px;margin:8px 0}
+    #cx-sessions{width:100%;padding:7px}
+    #cx-sessions option{color:CanvasText;background:Canvas}
+    #cx-model{margin-top:9px}
+    #cx-id{display:block;margin:1px 0 8px;font-size:11.5px}
+    #cx-turns details{margin-top:10px;background:var(--ag-bg-card);border:1px solid var(--ag-border-card);border-radius:9px}
+    #cx-turns summary{padding:10px 12px;cursor:pointer}
+    #cx-turns .cx-status{font-weight:600;margin-right:9px}
+    #cx-turns .cx-status::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--cx-dot,currentColor)}
+    #cx-turns .cx-completed{--cx-dot:#16b981}
+    #cx-turns .cx-inProgress{--cx-dot:#349cf2}
+    #cx-turns .cx-failed{--cx-dot:#ef5350}
+    #cx-turns .cx-interrupted{--cx-dot:#d49622}
+    #cx-turns .cx-title{display:block;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #cx-turns details[open] .cx-title{display:none}
+    #cx-turns .cx-body{border-top:1px solid var(--ag-border-card);padding:0 12px 9px}
+    #cx-turns .cx-body p{color:var(--ag-text-primary);font-size:12.5px;line-height:1.65}
+    #cx-turns strong{display:block;margin-top:10px}
+    #cx-turns .cx-file{display:inline-block;max-width:100%;box-sizing:border-box;margin:4px 4px 0 0;padding:2px 5px;background:var(--ag-bg-subcard);border-radius:4px;font-size:11px}
+
 
     /* 当前会话紧凑卡片 */
     .ctx-compact-card{display:flex;flex-direction:column;align-items:stretch;gap:7px;background:var(--ag-bg-card);border:1px solid var(--ag-border-card);border-radius:8px;padding:9px 11px;margin:8px 0 4px}
@@ -1915,11 +1945,35 @@
     </div>
 
     <div id="view-context">
-      <!-- 顶部 3 分页标签栏 -->
+      <!-- 顶部分页标签栏 -->
       <div id="ctx-tabs-bar" class="ctx-tabs-bar" role="tablist" aria-label="上下文面板分页" data-i18n-aria="tabs.aria">
         <button id="tab-ctx-session" class="ctx-tab-btn active" type="button" role="tab" aria-selected="true" data-ctx-tab="session" data-i18n="tab.session">当前会话</button>
         <button id="tab-ctx-speed" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="speed" data-i18n="tab.speed">速度对比</button>
+        <button id="tab-ctx-codex" class="ctx-tab-btn" type="button" role="tab" aria-controls="pane-ctx-codex" aria-selected="false" data-ctx-tab="codex" hidden>Codex</button>
         <button id="tab-ctx-settings" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="settings" data-i18n="tab.settings">配置</button>
+      </div>
+
+      <div id="pane-ctx-codex" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-codex" hidden>
+        <div class="cx-row">
+          <strong id="cx-project" data-i18n="cx.project">当前项目</strong>
+          <button id="cx-choose" type="button" data-i18n="cx.choose">选择项目</button>
+          <button id="cx-refresh" type="button" data-i18n="cx.refresh">刷新</button>
+        </div>
+        <button id="cx-follow" type="button" data-i18n="cx.follow" hidden>跟随当前会话</button>
+        <p class="cx-muted" data-i18n="cx.scope">本项目最近 50 个 codex exec 会话，含 Gemini 委派。打开时每 8 秒刷新。</p>
+        <div id="cx-message" role="status"></div>
+        <select id="cx-sessions" data-i18n-aria="cx.sessions" aria-label="选择 Codex 会话" hidden></select>
+        <div id="cx-detail" hidden>
+          <div id="cx-model" class="cx-muted"></div>
+          <code id="cx-id"></code>
+          <div class="cx-row">
+            <button id="cx-copy-id" type="button" data-i18n="cx.copyId">复制编号</button>
+            <button id="cx-copy-resume" type="button" data-i18n="cx.resume">复制终端命令</button>
+            <span id="cx-feedback" role="status"></span>
+          </div>
+          <div id="cx-turns"></div>
+          <button id="cx-more" type="button" data-i18n="cx.more" hidden>查看更早轮次</button>
+        </div>
       </div>
 
       <!-- 分页 1: 当前会话 -->
@@ -2888,6 +2942,35 @@
     'tabs.aria': { 'zh-CN': '上下文面板分页', 'zh-TW': '上下文面板分頁', en: 'Context panel tabs' },
     'tab.session': { 'zh-CN': '当前会话', 'zh-TW': '目前工作階段', en: 'Session' },
     'tab.models': { 'zh-CN': '模型设置', 'zh-TW': '模型設定', en: 'Models' },
+    'cx.project': { 'zh-CN': '当前项目', 'zh-TW': '目前專案', en: 'Current project' },
+    'cx.choose': { 'zh-CN': '选择项目', 'zh-TW': '選擇專案', en: 'Choose folder' },
+    'cx.follow': { 'zh-CN': '跟随当前会话', 'zh-TW': '跟隨目前對話', en: 'Use conversation folder' },
+    'cx.refresh': { 'zh-CN': '刷新', 'zh-TW': '重新整理', en: 'Refresh' },
+    'cx.scope': { 'zh-CN': '本项目最近 50 个 codex exec 会话，含 Gemini 委派。打开时每 8 秒刷新。', 'zh-TW': '本專案最近 50 個 codex exec 對話，含 Gemini 委派。開啟時每 8 秒更新。', en: 'Up to 50 recent codex exec sessions in this folder, including Gemini tasks. Refreshes every 8 seconds while open.' },
+    'cx.sessions': { 'zh-CN': '选择 Codex 会话', 'zh-TW': '選擇 Codex 對話', en: 'Select a Codex session' },
+    'cx.turnCount': { 'zh-CN': '已显示 {n} 轮，最新在前', 'zh-TW': '已顯示 {n} 回合，最新在前', en: 'Showing {n} turns, newest first' },
+    'cx.copyId': { 'zh-CN': '复制编号', 'zh-TW': '複製編號', en: 'Copy ID' },
+    'cx.resume': { 'zh-CN': '复制终端命令', 'zh-TW': '複製終端機指令', en: 'Copy resume command' },
+    'cx.more': { 'zh-CN': '查看更早轮次', 'zh-TW': '查看更早回合', en: 'Show earlier turns' },
+    'cx.copied': { 'zh-CN': '已复制', 'zh-TW': '已複製', en: 'Copied' },
+    'cx.copyFailed': { 'zh-CN': '复制失败，请检查剪贴板权限', 'zh-TW': '複製失敗，請檢查剪貼簿權限', en: 'Check clipboard permissions' },
+    'cx.completed': { 'zh-CN': '已完成', 'zh-TW': '已完成', en: 'Completed' },
+    'cx.failed': { 'zh-CN': '失败', 'zh-TW': '失敗', en: 'Failed' },
+    'cx.interrupted': { 'zh-CN': '已中断', 'zh-TW': '已中斷', en: 'Interrupted' },
+    'cx.inProgress': { 'zh-CN': '执行中', 'zh-TW': '執行中', en: 'Running' },
+    'cx.unknown': { 'zh-CN': '状态未知', 'zh-TW': '狀態未知', en: 'Unknown' },
+    'cx.task': { 'zh-CN': '任务', 'zh-TW': '任務', en: 'Task' },
+    'cx.reply': { 'zh-CN': '最新回复', 'zh-TW': '最新回覆', en: 'Latest reply' },
+    'cx.commands': { 'zh-CN': '{n} 条命令', 'zh-TW': '{n} 條指令', en: 'Commands {n}' },
+    'cx.failedCommands': { 'zh-CN': '{n} 条失败', 'zh-TW': '{n} 條失敗', en: 'Failed {n}' },
+    'cx.files': { 'zh-CN': '补丁改动 {n} 个文件', 'zh-TW': '修補變更 {n} 個檔案', en: 'Files patched {n}' },
+    'cx.loading': { 'zh-CN': '正在读取本机会话…', 'zh-TW': '正在讀取本機對話…', en: 'Reading local sessions…' },
+    'cx.empty': { 'zh-CN': '此目录还没有会话。请选择 Codex 执行任务时使用的项目目录。', 'zh-TW': '此目錄尚無對話。請選擇 Codex 執行任務時使用的專案目錄。', en: 'No sessions here. Choose the folder where Codex ran.' },
+    'cx.noTurns': { 'zh-CN': '暂时没有轮次记录。', 'zh-TW': '目前沒有回合紀錄。', en: 'No turns recorded yet.' },
+    'cx.noWorkspace': { 'zh-CN': '请选择项目目录，或打开一个本地项目会话。', 'zh-TW': '請選擇專案目錄，或開啟本機專案對話。', en: 'Choose a folder or open a local project conversation.' },
+    'cx.missingCli': { 'zh-CN': '找不到 Codex CLI。请检查安装位置或设置 HAKIMI_CODEX_BIN。', 'zh-TW': '找不到 Codex CLI。請檢查安裝位置或設定 HAKIMI_CODEX_BIN。', en: 'Install Codex CLI or set HAKIMI_CODEX_BIN.' },
+    'cx.tooLarge': { 'zh-CN': '会话内容过大，请在终端查看。', 'zh-TW': '對話內容過大，請在終端機查看。', en: 'Session too large. Open it in the terminal.' },
+    'cx.unavailable': { 'zh-CN': '无法读取本机会话。请刷新重试，并确认 Codex CLI 支持 app-server 和分轮读取。', 'zh-TW': '無法讀取本機對話。請重新整理，並確認 Codex CLI 支援 app-server 和分回合讀取。', en: 'Cannot read local sessions. Retry and check that Codex CLI supports app-server and thread/turns/list.' },
     'tab.speed': { 'zh-CN': '速度对比', 'zh-TW': '速度對比', en: 'Speed' },
     'tab.settings': { 'zh-CN': '配置', 'zh-TW': '配置', en: 'setting' },
 
@@ -6073,6 +6156,7 @@
     bOverflow?.setAttribute('aria-expanded', 'false');
     hidePopover();
 
+    if (target !== 'context') closeCodexPanel();
     if (target === 'tokens') {
       hideContextTooltip();
       hideTopbarActionTooltip(true);
@@ -16232,6 +16316,15 @@
   }
 
   function applyContextViewVisibility() {
+    const canReadCodex = !!window.contextMeterAPI?.getCodexSessions && !getRemoteSshMeta();
+    if (el('tab-ctx-codex')) el('tab-ctx-codex').hidden = !canReadCodex;
+    if (!canReadCodex && activeContextTab === 'codex') activeContextTab = 'session';
+    const showCodex = activeContextTab === 'codex';
+    if (el('pane-ctx-codex')) el('pane-ctx-codex').hidden = !showCodex;
+    setPillActive(el('tab-ctx-codex'), showCodex);
+    el('tab-ctx-codex')?.setAttribute('aria-selected', String(showCodex));
+    if (showCodex) syncCodexPanel();
+    else closeCodexPanel();
     if (ctxTabsBar) ctxTabsBar.hidden = false;
     if (paneSettings) paneSettings.hidden = activeContextTab !== 'settings';
     if (paneSession) paneSession.hidden = activeContextTab !== 'session';
@@ -16251,7 +16344,7 @@
   let prevTabBeforeSettings = 'session';
 
   function switchContextTab(tabName) {
-    if (tabName !== 'session' && tabName !== 'speed' && tabName !== 'settings') return;
+    if (tabName !== 'session' && tabName !== 'speed' && tabName !== 'codex' && tabName !== 'settings') return;
     if (activeContextTab !== 'settings') {
       prevTabBeforeSettings = activeContextTab;
     }
@@ -16283,6 +16376,7 @@
   }
 
   btnTabSession?.addEventListener('click', () => switchContextTab('session'));
+  el('tab-ctx-codex')?.addEventListener('click', () => switchContextTab('codex'));
   btnTabSpeed?.addEventListener('click', () => switchContextTab('speed'));
   btnTabSettings?.addEventListener('click', () => switchContextTab('settings'));
 
@@ -16408,6 +16502,173 @@
     }
   });
   btnModalRestartConfirm?.addEventListener('click', () => executeClientRestart());
+
+  // Refresh only the visible tab. A late response must never repopulate a closed or changed view.
+  let cxEpoch = 0, cxBusy = false, cxNext = 0, cxLimit = 6;
+  let cxId = '', cxResume = '', cxSignature = '';
+  function codexVisible() {
+    return !state.disposed && !document.hidden && activeContextTab === 'codex' &&
+      !el('panel')?.hidden && !getRemoteSshMeta() && !!window.contextMeterAPI?.getCodexSessions;
+  }
+
+  function clearCodexDetails() {
+    cxSignature = cxResume = '';
+    el('cx-detail').hidden = true;
+    el('cx-turns').replaceChildren();
+    el('cx-id').textContent = el('cx-model').textContent = el('cx-feedback').textContent = '';
+  }
+
+  function closeCodexPanel() {
+    if (!cxBusy && !cxSignature && !cxNext) return;
+    cxEpoch++;
+    setCodexBusy(false);
+    cxNext = 0;
+    cxId = '';
+    cxLimit = 6;
+    clearCodexDetails();
+    el('cx-sessions').replaceChildren();
+    el('cx-sessions').hidden = el('cx-follow').hidden = true;
+    el('cx-message').textContent = '';
+    el('cx-project').title = '';
+    el('cx-project').textContent = t('cx.project');
+  }
+
+  function cxNode(tag, text, cls) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function cxDate(seconds) {
+    return seconds ? new Date(seconds * 1000).toLocaleString(currentPanelLanguage, {
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    }) : '';
+  }
+
+  function codexTurnCard(turn, open) {
+    const card = cxNode('details');
+    card.dataset.turn = turn.id;
+    card.open = open;
+    const summary = cxNode('summary');
+    const status = ['completed', 'failed', 'interrupted', 'inProgress'].includes(turn.status) ? turn.status : 'unknown';
+    summary.append(cxNode('span', t('cx.' + status), 'cx-status cx-' + status));
+    const duration = Number.isFinite(turn.durationMs) ? ' · ' + (turn.durationMs / 1000).toFixed(1) + ' s' : '';
+    summary.append(cxNode('span', cxDate(turn.startedAt) + duration, 'cx-muted'));
+    summary.append(cxNode('span', turn.task.split('\n')[0] || t('cx.task'), 'cx-title'));
+    card.append(summary);
+    const body = cxNode('div', '', 'cx-body');
+    if (turn.task) body.append(cxNode('strong', t('cx.task')), cxNode('p', turn.task));
+    const stats = [t('cx.commands', { n: turn.commands })];
+    if (turn.failedCommands) stats.push(t('cx.failedCommands', { n: turn.failedCommands }));
+    if (turn.fileCount) stats.push(t('cx.files', { n: turn.fileCount }));
+    body.append(cxNode('div', stats.join(' · '), 'cx-muted'));
+    for (const file of turn.files) body.append(cxNode('code', file, 'cx-file'));
+    if (turn.fileCount > turn.files.length) body.append(cxNode('span', '…'));
+    if (turn.reply) body.append(cxNode('strong', t('cx.reply')), cxNode('p', turn.reply));
+    card.append(body);
+    return card;
+  }
+
+  function renderCodexPanel(data) {
+    const signature = currentPanelLanguage + JSON.stringify(data);
+    if (signature === cxSignature) return;
+    const same = cxResume && cxResume === data.resume;
+    const expanded = new Map();
+    if (same) {
+      for (const node of el('cx-turns').children) expanded.set(node.dataset.turn, node.open);
+    } else {
+      clearCodexDetails();
+    }
+    cxSignature = signature;
+    const project = el('cx-project');
+    project.title = data.cwd || '';
+    project.textContent = data.cwd?.split('/').pop() || data.cwd || t('cx.project');
+    el('cx-follow').hidden = !data.manual;
+    const select = el('cx-sessions');
+    const sessions = data.sessions || [];
+    select.hidden = !sessions.length;
+    select.replaceChildren(...sessions.map(row => {
+      const option = cxNode('option', cxDate(row.updatedAt) + ' · ' + (row.title || row.id));
+      option.value = row.id;
+      return option;
+    }));
+    cxId = data.selected || '';
+    select.value = cxId;
+    let message = data.error || data.detailError;
+    if (!message && !sessions.length) message = 'empty';
+    if (!message && !cxId) message = 'sessions';
+    if (!message && !data.turns.length) message = 'noTurns';
+    el('cx-message').textContent = message ? t('cx.' + message) : '';
+    if (cxId) {
+      el('cx-detail').hidden = false;
+      const model = sessions.find(row => row.id === cxId)?.model || 'Codex';
+      el('cx-model').textContent = data.turns.length
+        ? model + ' · ' + t('cx.turnCount', { n: data.turns.length }) : model;
+      el('cx-id').textContent = cxId;
+      cxResume = data.resume;
+      el('cx-turns').replaceChildren(...data.turns.map((turn, i) =>
+        codexTurnCard(turn, expanded.get(turn.id) ?? (i === 0))));
+      el('cx-more').hidden = !data.more;
+    }
+    positionFloatingPanels();
+  }
+
+  function setCodexBusy(busy, background = false) {
+    cxBusy = busy;
+    // A background read must not steal focus or close the native session picker.
+    for (const name of ['choose', 'follow', 'refresh', 'sessions', 'more']) {
+      el('cx-' + name).disabled = busy && !background;
+    }
+  }
+
+  async function syncCodexPanel(action = '') {
+    if (!codexVisible() || (!action && (cxBusy || Date.now() < cxNext))) return;
+    const epoch = ++cxEpoch;
+    const pathname = location.pathname;
+    const switching = action === 'choose' || action === 'follow';
+    const previous = el('cx-message').textContent;
+    setCodexBusy(true, !action && !!cxSignature);
+    if (action || !cxSignature) el('cx-message').textContent = t('cx.loading');
+    try {
+      const data = await window.contextMeterAPI.getCodexSessions({
+        action, id: switching ? '' : cxId, limit: switching ? 6 : cxLimit,
+      });
+      if (epoch !== cxEpoch || pathname !== location.pathname || !codexVisible()) return;
+      el('cx-message').textContent = previous;
+      if (data?.error === 'cancelled') return;
+      if (switching) cxLimit = 6;
+      renderCodexPanel(data);
+    } catch {
+      if (epoch === cxEpoch && codexVisible()) renderCodexPanel({ ok: false, error: 'unavailable' });
+    } finally {
+      if (epoch === cxEpoch) {
+        setCodexBusy(false);
+        cxNext = Date.now() + 8000;
+        if (!codexVisible() || pathname !== location.pathname) closeCodexPanel();
+      }
+    }
+  }
+
+  el('cx-choose')?.addEventListener('click', () => syncCodexPanel('choose'));
+  el('cx-follow')?.addEventListener('click', () => syncCodexPanel('follow'));
+  el('cx-refresh')?.addEventListener('click', () => syncCodexPanel('refresh'));
+  el('cx-sessions')?.addEventListener('change', () => {
+    cxId = el('cx-sessions').value;
+    cxLimit = 6;
+    clearCodexDetails();
+    void syncCodexPanel('select');
+  });
+  el('cx-more')?.addEventListener('click', () => {
+    cxLimit = Math.min(cxLimit + 6, 30);
+    void syncCodexPanel('more');
+  });
+  async function copyCodexValue(value) {
+    const copied = await copyTextToClipboardSafe(value);
+    if (codexVisible()) el('cx-feedback').textContent = t(copied ? 'cx.copied' : 'cx.copyFailed');
+  }
+  el('cx-copy-id')?.addEventListener('click', () => copyCodexValue(cxId));
+  el('cx-copy-resume')?.addEventListener('click', () => copyCodexValue(cxResume));
 
   // -----------------------------------------------------------------------
   // 速度对比分页与纯 SVG 图表渲染
@@ -20550,6 +20811,7 @@
         void syncTokenHistoryFromHost(false);
       }
     }
+    if (activeContextTab === 'codex') syncCodexPanel();
     if (id && !state.requestBusy && Date.now() >= state.requestNext) void requestPoll(state.generation, id);
     if (lastHistorySync === 0 || (!isHidden && Date.now() - lastHistorySync >= HISTORY_IDLE_SYNC_INTERVAL_MS)) {
       lastHistorySync = Date.now();
@@ -20707,6 +20969,7 @@
     snapshot: () => ({ route: state.route, count: state.count, latest: state.latest, requestError: state.requestError, layoutMode: state.layoutMode, sessionCalls: state.sessionCalls }),
     dispose() {
       state.disposed = true;
+      closeCodexPanel();
       for (const controller of state.controllers) controller.abort();
       clearInterval(timer);
       if (topbarTipFeedbackTimer) {

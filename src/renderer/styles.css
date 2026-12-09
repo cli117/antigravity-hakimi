@@ -1342,7 +1342,7 @@
     .ag-vendor-dot{width:7px;height:7px;border-radius:999px;display:inline-block;flex-shrink:0;background:var(--ag-text-muted)}
     .ag-dropdown-badge{font-size:9.5px;padding:0 5px;border-radius:9px;background:rgba(56,189,248,0.14);color:var(--ag-link,#38bdf8);border:1px solid rgba(56,189,248,0.3);margin-left:4px;flex-shrink:0}
 
-    .ctx-tabs-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:7px;padding:3px;margin-bottom:9px;box-sizing:border-box;width:100%}
+    .ctx-tabs-bar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:7px;padding:3px;margin-bottom:9px;box-sizing:border-box;width:100%}
     .ctx-tab-btn{display:flex;align-items:center;justify-content:center;min-width:0;border:1px solid transparent;background:transparent;color:var(--ag-text-muted);font-size:11.5px;font-weight:500;padding:5px 4px;border-radius:5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background-color .15s ease,color .15s ease,border-color .15s ease,transform .05s ease}
     .ctx-tab-btn:hover{color:var(--ag-text-primary);background:rgba(255,255,255,0.05)}
     .ctx-tab-btn:active{transform:scale(0.97);background:rgba(255,255,255,0.08)}
@@ -1365,6 +1365,36 @@
     .ag-modal-feedback{font-size:11px;line-height:1.4;padding:6px 8px;border-radius:5px;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);color:var(--ag-text-primary)}
     .ag-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
     .ctx-tab-pane[hidden]{display:none!important}
+    #tab-ctx-codex[hidden],#pane-ctx-codex [hidden]{display:none!important}
+    #pane-ctx-codex{color:var(--ag-text-primary);font-size:12px;line-height:1.55;user-select:text;overflow-wrap:anywhere}
+    #pane-ctx-codex .cx-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    #cx-project{flex:1;min-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+    #pane-ctx-codex button,#cx-sessions{font:inherit;color:inherit;border:1px solid var(--ag-border-card);border-radius:6px;background:var(--ag-bg-card);padding:4px 9px;cursor:pointer}
+    #pane-ctx-codex button:hover,#cx-sessions:hover{border-color:var(--primary,#38bdf8)}
+    #pane-ctx-codex :focus-visible{outline:2px solid var(--primary,#38bdf8);outline-offset:1px}
+    #cx-follow,#cx-more{margin-top:7px}
+    #pane-ctx-codex .cx-muted,#cx-feedback{color:var(--ag-text-muted);font-size:11.5px}
+    #pane-ctx-codex p{margin:7px 0 10px;white-space:pre-wrap}
+    #cx-message:not(:empty){padding:12px;background:var(--ag-bg-subcard);border-radius:7px;margin:8px 0}
+    #cx-sessions{width:100%;padding:7px}
+    #cx-sessions option{color:CanvasText;background:Canvas}
+    #cx-model{margin-top:9px}
+    #cx-id{display:block;margin:1px 0 8px;font-size:11.5px}
+    #cx-turns details{margin-top:10px;background:var(--ag-bg-card);border:1px solid var(--ag-border-card);border-radius:9px}
+    #cx-turns summary{padding:10px 12px;cursor:pointer}
+    #cx-turns .cx-status{font-weight:600;margin-right:9px}
+    #cx-turns .cx-status::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--cx-dot,currentColor)}
+    #cx-turns .cx-completed{--cx-dot:#16b981}
+    #cx-turns .cx-inProgress{--cx-dot:#349cf2}
+    #cx-turns .cx-failed{--cx-dot:#ef5350}
+    #cx-turns .cx-interrupted{--cx-dot:#d49622}
+    #cx-turns .cx-title{display:block;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #cx-turns details[open] .cx-title{display:none}
+    #cx-turns .cx-body{border-top:1px solid var(--ag-border-card);padding:0 12px 9px}
+    #cx-turns .cx-body p{color:var(--ag-text-primary);font-size:12.5px;line-height:1.65}
+    #cx-turns strong{display:block;margin-top:10px}
+    #cx-turns .cx-file{display:inline-block;max-width:100%;box-sizing:border-box;margin:4px 4px 0 0;padding:2px 5px;background:var(--ag-bg-subcard);border-radius:4px;font-size:11px}
+
 
     /* 当前会话紧凑卡片 */
     .ctx-compact-card{display:flex;flex-direction:column;align-items:stretch;gap:7px;background:var(--ag-bg-card);border:1px solid var(--ag-border-card);border-radius:8px;padding:9px 11px;margin:8px 0 4px}

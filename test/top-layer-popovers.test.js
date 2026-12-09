@@ -32,6 +32,7 @@ function createRendererHarness({ supportPopover = true, supportMoveBefore = true
       this.value = '';
       this.parentElement = null;
       this.children = [];
+      this.dataset = {};
       this.attributes = new Map();
       this._listeners = new Map();
       this.rect = { left: 0, top: 0, width: 960, height: 40, right: 960, bottom: 40 };
@@ -155,6 +156,8 @@ function createRendererHarness({ supportPopover = true, supportMoveBefore = true
       };
       walk(this);
     }
+
+    append(...nodes) { for (const node of nodes) this.appendChild(node); }
 
     appendChild(c) {
       if (c.parentElement) c.remove();
@@ -666,4 +669,41 @@ test('accounts-popover and model-shortcuts-popover promote to native Top Layer a
   // Dispose demotes all open popovers cleanly
   h.api.dispose();
   assert.deepEqual(h.topLayer, [], 'dispose() must demote accounts and shortcuts popovers from Top Layer');
+});
+
+test('Codex tab reads on demand, renders history as text and discards responses after close', async () => {
+  let reads = 0, finish;
+  const h = createRendererHarness({ extraApi: { getCodexSessions: () => {
+    reads++;
+    return new Promise(resolve => { finish = resolve; });
+  } } });
+  const el = id => h.shadow.getElementById(id);
+  const data = {
+    ok: true, cwd: '/project', selected: 'test', resume: 'example',
+    sessions: [{ id: 'test', title: 'demo' }],
+    turns: [{ id: 'turn', status: 'completed', task: '<img>', reply: 'done', commands: 0, files: [] }],
+  };
+  await el('badge').click();
+  assert.equal(reads, 0);
+  await el('tab-ctx-codex').click();
+  assert.equal(reads, 1);
+  await el('tab-ctx-session').click();
+  finish(data);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(el('cx-id').textContent, '');
+  await el('tab-ctx-codex').click();
+  finish(data);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(el('cx-id').textContent, 'test');
+  const card = el('cx-turns').firstChild;
+  assert.equal(card.open, true);
+  assert.equal(card.children[1].children[1].textContent, '<img>');
+  assert.equal(card.children[1].children[1].children.length, 0);
+  await el('badge').click();
+  assert.equal(el('cx-turns').children.length, 0);
+  h.sandbox.__AGContextMeterRemote = { kind: 'ssh' };
+  await el('badge').click();
+  assert.equal(el('tab-ctx-codex').hidden, true);
+  assert.equal(reads, 2);
+  h.api.dispose();
 });

@@ -462,6 +462,7 @@ function registerIpcOnce() {
   ipcMain.handle('context-meter:code-run', handleCodeBlockRun);
   ipcMain.handle('context-meter:code-run-stop', handleCodeBlockRunStop);
 
+  ipcMain.handle('context-meter:codex-sessions', handleCodexSessions);
   ipcMain.handle('context-meter:file-apps', handleFileAppsList);
   ipcMain.handle('context-meter:file-reveal', handleFileReveal);
   ipcMain.handle('context-meter:file-open-with', handleFileOpenWith);
@@ -1665,6 +1666,45 @@ function getElectronShellSafe(deps = {}) {
   }
 }
 
+// Only the current local conversation or a native folder picker can grant project scope.
+const codexFolders = new WeakMap();
+async function handleCodexSessions(event, payload = {}, deps = {}) {
+  const local = deps.isLocalMainFrameSender || isLocalMainFrameSender;
+  const remote = deps.getRemoteBackendForSender || getRemoteBackendForSender;
+  const url = local(event);
+  const sender = event?.sender;
+  if (!url || !sender || remote(sender)) return { ok: false, error: 'unavailable' };
+  const route = url.pathname;
+  if (codexFolders.get(sender)?.route !== route || payload?.action === 'follow') codexFolders.delete(sender);
+  let cwd = codexFolders.get(sender)?.cwd;
+  try {
+    if (payload?.action === 'choose') {
+      const dialog = deps.dialog || require('electron').dialog;
+      const result = await dialog.showOpenDialog({ properties: ['openDirectory'] });
+      if (result.canceled || !result.filePaths[0]) return { ok: false, error: 'cancelled' };
+      if (local(event)?.href !== url.href || remote(sender)) return { ok: false, error: 'unavailable' };
+      cwd = result.filePaths[0];
+      codexFolders.set(sender, { route, cwd });
+    }
+    if (!cwd) {
+      const cascadeId = route.match(/^\/c\/([a-f\d-]{36})(?:\/|$)/i)?.[1];
+      if (!cascadeId) return { ok: false, error: 'noWorkspace' };
+      const runner = deps.runner || require('./meter-shell-runner');
+      const result = await runner.resolveConversationCwd({
+        cascadeId, callRpc: await resolveLocalRpcCallerForCodeRun(deps),
+      });
+      if (!result.ok || result.cwdSource !== 'workspace') return { ok: false, error: 'noWorkspace' };
+      cwd = result.cwd;
+    }
+    const read = deps.readSessions || require('./meter-codex').readSessions;
+    const data = await read(cwd, { id: payload?.id, limit: payload?.limit });
+    return { ok: true, manual: codexFolders.has(sender), ...data };
+  } catch (err) {
+    const error = ['missingCli', 'tooLarge'].includes(err.message) ? err.message : 'unavailable';
+    return { ok: false, error, cwd, manual: codexFolders.has(sender) };
+  }
+}
+
 async function handleFileAppsList(event, deps = {}) {
   const checkSender = typeof deps.isLocalMainFrameSender === 'function'
     ? deps.isLocalMainFrameSender
@@ -1830,6 +1870,7 @@ exports.handleAccountsSwitch = handleAccountsSwitch;
 exports.handleCodeBlockCwd = handleCodeBlockCwd;
 exports.handleCodeBlockRun = handleCodeBlockRun;
 exports.handleCodeBlockRunStop = handleCodeBlockRunStop;
+exports.handleCodexSessions = handleCodexSessions;
 exports.handleFileAppsList = handleFileAppsList;
 exports.handleFileResolve = handleFileResolve;
 exports.handleFileReveal = handleFileReveal;

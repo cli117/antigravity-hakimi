@@ -111,11 +111,35 @@
     </div>
 
     <div id="view-context">
-      <!-- 顶部 3 分页标签栏 -->
+      <!-- 顶部分页标签栏 -->
       <div id="ctx-tabs-bar" class="ctx-tabs-bar" role="tablist" aria-label="上下文面板分页" data-i18n-aria="tabs.aria">
         <button id="tab-ctx-session" class="ctx-tab-btn active" type="button" role="tab" aria-selected="true" data-ctx-tab="session" data-i18n="tab.session">当前会话</button>
         <button id="tab-ctx-speed" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="speed" data-i18n="tab.speed">速度对比</button>
+        <button id="tab-ctx-codex" class="ctx-tab-btn" type="button" role="tab" aria-controls="pane-ctx-codex" aria-selected="false" data-ctx-tab="codex" hidden>Codex</button>
         <button id="tab-ctx-settings" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="settings" data-i18n="tab.settings">配置</button>
+      </div>
+
+      <div id="pane-ctx-codex" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-codex" hidden>
+        <div class="cx-row">
+          <strong id="cx-project" data-i18n="cx.project">当前项目</strong>
+          <button id="cx-choose" type="button" data-i18n="cx.choose">选择项目</button>
+          <button id="cx-refresh" type="button" data-i18n="cx.refresh">刷新</button>
+        </div>
+        <button id="cx-follow" type="button" data-i18n="cx.follow" hidden>跟随当前会话</button>
+        <p class="cx-muted" data-i18n="cx.scope">本项目最近 50 个 codex exec 会话，含 Gemini 委派。打开时每 8 秒刷新。</p>
+        <div id="cx-message" role="status"></div>
+        <select id="cx-sessions" data-i18n-aria="cx.sessions" aria-label="选择 Codex 会话" hidden></select>
+        <div id="cx-detail" hidden>
+          <div id="cx-model" class="cx-muted"></div>
+          <code id="cx-id"></code>
+          <div class="cx-row">
+            <button id="cx-copy-id" type="button" data-i18n="cx.copyId">复制编号</button>
+            <button id="cx-copy-resume" type="button" data-i18n="cx.resume">复制终端命令</button>
+            <span id="cx-feedback" role="status"></span>
+          </div>
+          <div id="cx-turns"></div>
+          <button id="cx-more" type="button" data-i18n="cx.more" hidden>查看更早轮次</button>
+        </div>
       </div>
 
       <!-- 分页 1: 当前会话 -->

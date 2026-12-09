@@ -128,6 +128,7 @@
     bOverflow?.setAttribute('aria-expanded', 'false');
     hidePopover();
 
+    if (target !== 'context') closeCodexPanel();
     if (target === 'tokens') {
       hideContextTooltip();
       hideTopbarActionTooltip(true);
@@ -736,6 +737,15 @@
   }
 
   function applyContextViewVisibility() {
+    const canReadCodex = !!window.contextMeterAPI?.getCodexSessions && !getRemoteSshMeta();
+    if (el('tab-ctx-codex')) el('tab-ctx-codex').hidden = !canReadCodex;
+    if (!canReadCodex && activeContextTab === 'codex') activeContextTab = 'session';
+    const showCodex = activeContextTab === 'codex';
+    if (el('pane-ctx-codex')) el('pane-ctx-codex').hidden = !showCodex;
+    setPillActive(el('tab-ctx-codex'), showCodex);
+    el('tab-ctx-codex')?.setAttribute('aria-selected', String(showCodex));
+    if (showCodex) syncCodexPanel();
+    else closeCodexPanel();
     if (ctxTabsBar) ctxTabsBar.hidden = false;
     if (paneSettings) paneSettings.hidden = activeContextTab !== 'settings';
     if (paneSession) paneSession.hidden = activeContextTab !== 'session';
@@ -755,7 +765,7 @@
   let prevTabBeforeSettings = 'session';
 
   function switchContextTab(tabName) {
-    if (tabName !== 'session' && tabName !== 'speed' && tabName !== 'settings') return;
+    if (tabName !== 'session' && tabName !== 'speed' && tabName !== 'codex' && tabName !== 'settings') return;
     if (activeContextTab !== 'settings') {
       prevTabBeforeSettings = activeContextTab;
     }
@@ -787,6 +797,7 @@
   }
 
   btnTabSession?.addEventListener('click', () => switchContextTab('session'));
+  el('tab-ctx-codex')?.addEventListener('click', () => switchContextTab('codex'));
   btnTabSpeed?.addEventListener('click', () => switchContextTab('speed'));
   btnTabSettings?.addEventListener('click', () => switchContextTab('settings'));
 
@@ -913,6 +924,7 @@
   });
   btnModalRestartConfirm?.addEventListener('click', () => executeClientRestart());
 
+  /* @INSERT_CODEX_PANEL_MODULE */
   /* @INSERT_SPEED_PANEL_MODULE */
 
   /* @INSERT_SETTINGS_PANEL_MODULE */
@@ -2115,6 +2127,7 @@
         void syncTokenHistoryFromHost(false);
       }
     }
+    if (activeContextTab === 'codex') syncCodexPanel();
     if (id && !state.requestBusy && Date.now() >= state.requestNext) void requestPoll(state.generation, id);
     if (lastHistorySync === 0 || (!isHidden && Date.now() - lastHistorySync >= HISTORY_IDLE_SYNC_INTERVAL_MS)) {
       lastHistorySync = Date.now();
@@ -2272,6 +2285,7 @@
     snapshot: () => ({ route: state.route, count: state.count, latest: state.latest, requestError: state.requestError, layoutMode: state.layoutMode, sessionCalls: state.sessionCalls }),
     dispose() {
       state.disposed = true;
+      closeCodexPanel();
       for (const controller of state.controllers) controller.abort();
       clearInterval(timer);
       if (topbarTipFeedbackTimer) {
