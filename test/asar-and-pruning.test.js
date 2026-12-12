@@ -2566,3 +2566,131 @@ test('packHakimiAsar guards upstream wcvBrowserRegistry teardown audio-state-cha
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('meter-renderer initializes on both http and https loopback origins (Antigravity 2.40+) and ignores non-loopback origins', async () => {
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'payload', 'dist', 'meter-core.js'), 'utf8');
+  const rendererSrc = fs.readFileSync(path.join(ROOT, 'payload', 'dist', 'meter-renderer.js'), 'utf8');
+
+  const runWithLocation = async (loc) => {
+    const byId = new Map();
+    const makeEl = (tag, id = '') => {
+      const attrs = {};
+      const node = {
+        tagName: String(tag || 'div').toUpperCase(),
+        id,
+        children: [],
+        style: { setProperty() {}, removeProperty() {} },
+        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+        textContent: '',
+        innerHTML: '',
+        hidden: false,
+        disabled: false,
+        isConnected: true,
+        setAttribute(k, v) {
+          attrs[k] = String(v);
+          if (k === 'id') {
+            node.id = String(v);
+            byId.set(node.id, node);
+          }
+        },
+        getAttribute(k) { return attrs[k] ?? null; },
+        removeAttribute(k) { delete attrs[k]; },
+        hasAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k); },
+        appendChild(c) { node.children.push(c); return c; },
+        removeChild(c) { node.children = node.children.filter((x) => x !== c); return c; },
+        replaceChildren(...items) { node.children = items.filter((it) => it && typeof it === 'object'); },
+        remove() {},
+        addEventListener() {},
+        removeEventListener() {},
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        closest() { return null; },
+        contains() { return false; },
+        getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; },
+      };
+      if (id) byId.set(id, node);
+      return node;
+    };
+    const rootHost = makeEl('div', 'ag-context-meter');
+    const shadow = {
+      getElementById(id) {
+        if (!byId.has(id)) makeEl('div', id);
+        return byId.get(id);
+      },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      appendChild() {},
+      innerHTML: '',
+    };
+    rootHost.attachShadow = () => shadow;
+    const fakeDoc = {
+      hidden: false,
+      readyState: 'complete',
+      body: makeEl('body'),
+      documentElement: makeEl('html'),
+      head: makeEl('head'),
+      createElement(tag) {
+        const el = makeEl(tag);
+        el.attachShadow = () => shadow;
+        return el;
+      },
+      createElementNS(_ns, tag) { return makeEl(tag); },
+      getElementById(id) { return id === 'ag-context-meter' ? rootHost : null; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    const sandbox = {
+      location: { pathname: '/', ...loc },
+      document: fakeDoc,
+      navigator: { platform: 'MacIntel' },
+      localStorage: { getItem: () => null, setItem: () => {} },
+      innerWidth: 1280,
+      innerHeight: 800,
+      outerWidth: 1280,
+      addEventListener() {},
+      removeEventListener() {},
+      setInterval() { return 1; },
+      clearInterval() {},
+      setTimeout() { return 1; },
+      clearTimeout() {},
+      requestAnimationFrame() { return 1; },
+      cancelAnimationFrame() {},
+      AbortController,
+      Date,
+      Math,
+      Map,
+      Set,
+      Array,
+      Object,
+      String,
+      Number,
+      Boolean,
+      RegExp,
+      Promise,
+      JSON,
+      console,
+      contextMeterAPI: {
+        getSettings: async () => ({ ok: true, uiPreferences: {} }),
+        getTokenHistory: async () => ({ ok: true, data: { dailyMap: {}, summary: {} } }),
+      },
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(`${coreSrc}\n${rendererSrc}`, sandbox, { filename: 'meter-renderer-origin-test.js' });
+    await new Promise((r) => setImmediate(r));
+    const initialized = Boolean(sandbox.__AGContextMeter);
+    sandbox.__AGContextMeter?.dispose?.();
+    return initialized;
+  };
+
+  assert.equal(await runWithLocation({ protocol: 'http:', hostname: '127.0.0.1' }), true, 'Antigravity 2.40+ http://127.0.0.1 must mount');
+  assert.equal(await runWithLocation({ protocol: 'http:', hostname: 'localhost' }), true, 'http://localhost loopback must mount');
+  assert.equal(await runWithLocation({ protocol: 'https:', hostname: '127.0.0.1' }), true, 'legacy https://127.0.0.1 must stay supported');
+  assert.equal(await runWithLocation({ protocol: 'https:', hostname: 'localhost' }), true, 'https://localhost loopback must stay supported');
+  assert.equal(await runWithLocation({ protocol: 'https:', hostname: 'example.com' }), false, 'remote https origin must be ignored');
+  assert.equal(await runWithLocation({ protocol: 'http:', hostname: 'example.com' }), false, 'remote http origin must be ignored');
+  assert.equal(await runWithLocation({ protocol: 'file:', hostname: '' }), false, 'file:// origin must be ignored');
+  assert.equal(await runWithLocation({ protocol: 'data:', hostname: '' }), false, 'data: origin must be ignored');
+});

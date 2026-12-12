@@ -1,6 +1,9 @@
 (function () {
   'use strict';
-  if (location.protocol !== 'https:' || location.hostname !== '127.0.0.1') return;
+  if (
+    (location.protocol !== 'https:' && location.protocol !== 'http:') ||
+    (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost')
+  ) return;
   globalThis.__AGContextMeter?.dispose();
   const {
     summarize,
