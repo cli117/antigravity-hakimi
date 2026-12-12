@@ -1,7 +1,10 @@
 (function () {
   const METER_VERSION = "1.0.0";
   'use strict';
-  if (location.protocol !== 'https:' || location.hostname !== '127.0.0.1') return;
+  if (location.hostname !== '127.0.0.1') return;
+  // Antigravity 2.40 serves its local Hub over HTTP on a dynamic port.
+  const isHttpHub = location.protocol === 'http:' && location.port && window === window.top;
+  if (location.protocol !== 'https:' && !isHttpHub) return;
   globalThis.__AGContextMeter?.dispose();
   const {
     summarize,

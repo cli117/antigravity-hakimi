@@ -432,7 +432,7 @@ function bootQuotaRendererFixture(options = {}) {
   const sandbox = {
     console, Date, Math, JSON, Number, String, Boolean, Array, Object, Map, Set, RegExp, Promise, Error, URL, AbortController,
     document: doc,
-    location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-2222-3333-4444-555555555555' },
+    location: { protocol: 'https:', hostname: '127.0.0.1', ...options.location, pathname: '/c/11111111-2222-3333-4444-555555555555' },
     navigator: { platform: 'MacIntel', language: 'zh-CN' },
     localStorage: { _m: new Map(), getItem(k) { return this._m.get(k) ?? null; }, setItem(k, v) { this._m.set(k, String(v)); } },
     matchMedia: () => ({ matches: true, addEventListener: () => {} }),
@@ -450,6 +450,7 @@ function bootQuotaRendererFixture(options = {}) {
     ...(options.contextMeterAPI ? { contextMeterAPI: options.contextMeterAPI } : {})
   };
   sandbox.window = sandbox;
+  sandbox.top = options.subframe ? {} : sandbox;
   sandbox.globalThis = sandbox;
 
   const dispatchWindowEvent = (type, evt) => {
@@ -461,6 +462,23 @@ function bootQuotaRendererFixture(options = {}) {
   vm.runInNewContext(`${coreSrc}\n${rendererSrc}`, sandbox, { filename: options.filename || 'meter-renderer-quota-test.js' });
   return { doc, sandbox, api: sandbox.__AGContextMeter, navWrapper, nav, settingsFooter, trigger, dispatchWindowEvent, windowListeners };
 }
+
+test('Antigravity 2.40 HTTP hub mounts the meter and quota card only on the loopback main frame', () => {
+  const location = { protocol: 'http:', port: '45678' };
+  const { api, doc } = bootQuotaRendererFixture({ location });
+  assert.ok(api);
+  assert.ok(doc.getElementById('ag-context-meter'));
+  assert.ok(doc.getElementById('ag-model-quota-host'));
+
+  for (const options of [
+    { location, subframe: true },
+    { location: { ...location, port: '' } },
+    { location: { ...location, hostname: 'example.org' } },
+    { location: { ...location, protocol: 'ftp:' } },
+  ]) {
+    assert.equal(bootQuotaRendererFixture(options).api, undefined);
+  }
+});
 
 test('renderer mounts model quota above Settings in sidebar, survives language switch, and handles collapse memory', async () => {
   const { doc, sandbox, api, navWrapper, nav, settingsFooter, trigger } = bootQuotaRendererFixture();
