@@ -24,6 +24,10 @@ const { execFileSync, spawn } = require('child_process');
 
 const ACTIVE_KEYCHAIN_SERVICE = 'gemini';
 const ACTIVE_KEYCHAIN_ACCOUNT = 'antigravity';
+const ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT = 'antigravity-unified';
+const UNIFIED_SESSION_FLAG_FILE_NAME = 'antigravity-unified-session';
+const TOKEN_SLOT_LEGACY = 'legacy';
+const TOKEN_SLOT_UNIFIED = 'unified';
 const VAULT_KEYCHAIN_SERVICE = 'antigravity-hakimi-accounts';
 const PROFILES_FILE_NAME = 'account-profiles-v1.json';
 const PROFILES_SCHEMA_VERSION = '1.0.0';
@@ -92,6 +96,71 @@ function getDefaultUserDataDir(platform = process.platform, env = process.env, h
     return path.join(env.APPDATA || path.join(homeDir, 'AppData', 'Roaming'), 'Antigravity');
   }
   return path.join(env.XDG_CONFIG_HOME || path.join(homeDir, '.config'), 'Antigravity');
+}
+
+function resolveGeminiDir(options = {}) {
+  if (options.geminiDir && String(options.geminiDir).trim()) {
+    return path.resolve(String(options.geminiDir).trim());
+  }
+  const homeDir = options.homeDir ? path.resolve(String(options.homeDir)) : os.homedir();
+  return path.join(homeDir, '.gemini');
+}
+
+function getUnifiedSessionFlagPath(options = {}) {
+  return path.join(resolveGeminiDir(options), UNIFIED_SESSION_FLAG_FILE_NAME);
+}
+
+function normalizeTokenSlot(raw) {
+  if (raw === TOKEN_SLOT_UNIFIED || raw === TOKEN_SLOT_LEGACY) return raw;
+  return '';
+}
+
+function getKeychainSlotDescriptor(slot, options = {}) {
+  const isUnified = normalizeTokenSlot(slot) === TOKEN_SLOT_UNIFIED;
+  return {
+    slot: isUnified ? TOKEN_SLOT_UNIFIED : TOKEN_SLOT_LEGACY,
+    service: ACTIVE_KEYCHAIN_SERVICE,
+    account: isUnified ? ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT : ACTIVE_KEYCHAIN_ACCOUNT,
+    isUnified,
+    flagPath: getUnifiedSessionFlagPath(options),
+  };
+}
+
+function resolveActiveKeychainSlot(options = {}) {
+  const flagPath = getUnifiedSessionFlagPath(options);
+  return getKeychainSlotDescriptor(
+    fs.existsSync(flagPath) ? TOKEN_SLOT_UNIFIED : TOKEN_SLOT_LEGACY,
+    options
+  );
+}
+
+function hasKeychainEntry(kc, service, account) {
+  if (typeof kc.has === 'function') {
+    return Boolean(kc.has(service, account));
+  }
+  return Boolean(kc.get(service, account));
+}
+
+function syncUnifiedSessionFlag(flagPath, enabled) {
+  try {
+    if (enabled) {
+      if (!fs.existsSync(flagPath)) {
+        fs.mkdirSync(path.dirname(flagPath), { recursive: true });
+        fs.closeSync(fs.openSync(flagPath, 'a', 0o600));
+      }
+      return { ok: true };
+    }
+    unlinkIfExists(flagPath);
+    if (fs.existsSync(flagPath)) {
+      return { ok: false, error: '清除统一会话标记文件失败，请重试' };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err?.message || (enabled ? '写入统一会话标记文件失败，请重试' : '清除统一会话标记文件失败，请重试'),
+    };
+  }
 }
 
 function getDefaultAgDir(env = process.env, homeDir = os.homedir()) {
@@ -337,6 +406,15 @@ function extractIsGcpTosHintFromSecret(rawSecret) {
   return (method === 'gcp' || method === 'wif') ? 'true' : 'false';
 }
 
+function extractTokenSlotFromSecret(rawSecret) {
+  const parsed = parseStoredTokenMetadata(rawSecret);
+  return parsed && parsed.unified === true ? TOKEN_SLOT_UNIFIED : '';
+}
+
+function resolveTokenSlotForSecret(rawSecret, recordedSlot) {
+  return extractTokenSlotFromSecret(rawSecret) || normalizeTokenSlot(recordedSlot) || TOKEN_SLOT_LEGACY;
+}
+
 function normalizeOnboardingIsGcpTos(raw) {
   if (raw === true || raw === 'true') return 'true';
   if (raw === false || raw === 'false') return 'false';
@@ -438,6 +516,7 @@ function normalizeRegistryEntry(raw) {
     ? raw.onboardingUsername.replace(/[\r\n\0]/g, '').trim().slice(0, 160)
     : '';
   const onboardingIsGcpTos = normalizeOnboardingIsGcpTos(raw.onboardingIsGcpTos);
+  const tokenSlot = normalizeTokenSlot(raw.tokenSlot);
   return {
     id,
     email,
@@ -447,6 +526,7 @@ function normalizeRegistryEntry(raw) {
     lastUsedAt: typeof raw.lastUsedAt === 'string' && raw.lastUsedAt ? raw.lastUsedAt : '',
     lastSwitchedOutAt: sanitizeIsoTimestamp(raw.lastSwitchedOutAt),
     tokenFingerprint: typeof raw.tokenFingerprint === 'string' ? raw.tokenFingerprint.slice(0, 16) : '',
+    ...(tokenSlot ? { tokenSlot } : {}),
     ...(onboardingUsername ? { onboardingUsername } : {}),
     ...(onboardingIsGcpTos ? { onboardingIsGcpTos } : {}),
   };
@@ -561,6 +641,7 @@ function upsertProfileWithSecret(registry, kc, rawSecret, meta = {}) {
     ((rawMetaOnboarding || metaMatchesSecret) ? normalizeOnboardingIsGcpTos(meta.onboardingIsGcpTos) : '') ||
     existing?.onboardingIsGcpTos ||
     extractIsGcpTosHintFromSecret(rawSecret);
+  const tokenSlot = resolveTokenSlotForSecret(rawSecret, meta.tokenSlot);
   const nextEntry = normalizeRegistryEntry({
     id,
     email: email || existing?.email || '',
@@ -570,6 +651,7 @@ function upsertProfileWithSecret(registry, kc, rawSecret, meta = {}) {
     lastUsedAt: now,
     lastSwitchedOutAt: meta.lastSwitchedOutAt !== undefined ? meta.lastSwitchedOutAt : (existing?.lastSwitchedOutAt || ''),
     tokenFingerprint: fp,
+    tokenSlot,
     onboardingUsername,
     onboardingIsGcpTos,
   });
@@ -1331,10 +1413,15 @@ function cleanupAccountLocalResidue(options = {}) {
     ? path.resolve(options.geminiDir)
     : path.join(homeDir, '.gemini');
 
-  const removedFallbackToken = unlinkIfExists(path.join(geminiRoot, 'jetski-standalone-oauth-token'));
-  const removedAppFallbackToken = unlinkIfExists(path.join(geminiRoot, 'antigravity', 'antigravity-oauth-token'));
-  const removedCliOauthToken = unlinkIfExists(path.join(geminiRoot, 'antigravity-cli', 'antigravity-oauth-token'));
-  const removedCliStandaloneToken = unlinkIfExists(path.join(geminiRoot, 'antigravity-cli', 'jetski-standalone-oauth-token'));
+  const unlinkTokenPair = (filePath) => {
+    const removedLegacy = unlinkIfExists(filePath);
+    const removedUnified = unlinkIfExists(`${filePath}-unified`);
+    return removedLegacy || removedUnified;
+  };
+  const removedFallbackToken = unlinkTokenPair(path.join(geminiRoot, 'jetski-standalone-oauth-token'));
+  const removedAppFallbackToken = unlinkTokenPair(path.join(geminiRoot, 'antigravity', 'antigravity-oauth-token'));
+  const removedCliOauthToken = unlinkTokenPair(path.join(geminiRoot, 'antigravity-cli', 'antigravity-oauth-token'));
+  const removedCliStandaloneToken = unlinkTokenPair(path.join(geminiRoot, 'antigravity-cli', 'jetski-standalone-oauth-token'));
   const removedCliFallbackToken = removedCliOauthToken || removedCliStandaloneToken;
   const removedRootKeyringMarker = unlinkIfExists(path.join(geminiRoot, 'cache', 'antigravity-keyring-unavailable'));
   const removedAppKeyringMarker = unlinkIfExists(path.join(geminiRoot, 'antigravity', 'cache', 'antigravity-keyring-unavailable'));
@@ -1673,8 +1760,14 @@ function executeColdAccountJob(job, options = {}) {
       }
       const targetFp = computeTokenFingerprint(targetSecret);
 
+      const activeSlot = resolveActiveKeychainSlot({ homeDir, geminiDir });
+      const targetSlot = getKeychainSlotDescriptor(
+        resolveTokenSlotForSecret(targetSecret, targetProfile.tokenSlot),
+        { homeDir, geminiDir }
+      );
+
       // Backup current active slot first so refreshed tokens are never lost
-      const activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      const activeSecret = kc.get(activeSlot.service, activeSlot.account);
       let autoSavedPrevious = false;
       let previousProfile = null;
       if (activeSecret) {
@@ -1702,12 +1795,14 @@ function executeColdAccountJob(job, options = {}) {
               email: (jobMatchesSecret && job.currentEmail) ? job.currentEmail : (hintEmail || matchedPrev.email),
               tierName: (jobMatchesSecret && job.currentTierName) ? job.currentTierName : matchedPrev.tierName,
               label: matchedPrev.label,
+              tokenSlot: activeSlot.slot,
               ...outgoingMeta,
             });
           } else if (!matchedPrev) {
             previousProfile = upsertProfileWithSecret(registry, kc, activeSecret, {
               email: (jobMatchesSecret && job.currentEmail) ? job.currentEmail : hintEmail,
               tierName: jobMatchesSecret ? (job.currentTierName || '') : '',
+              tokenSlot: activeSlot.slot,
               ...outgoingMeta,
             });
             autoSavedPrevious = true;
@@ -1719,12 +1814,25 @@ function executeColdAccountJob(job, options = {}) {
         }
       }
 
-      // Overwrite active Keychain slot atomically via stdin `security -i`
-      kc.set(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT, targetSecret);
-      const verifyActive = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      // Overwrite target active Keychain slot atomically via stdin `security -i`
+      kc.set(targetSlot.service, targetSlot.account, targetSecret);
+      const verifyActive = kc.get(targetSlot.service, targetSlot.account);
       if (!verifyActive || computeTokenFingerprint(verifyActive) !== targetFp) {
         return finalize({ ok: false, error: '写入目标账号钥匙串凭据校验失败' });
       }
+      const flagSync = syncUnifiedSessionFlag(targetSlot.flagPath, targetSlot.isUnified);
+      if (!flagSync.ok) {
+        if (targetSlot.account !== activeSlot.account) {
+          try { kc.delete(targetSlot.service, targetSlot.account); } catch {}
+        }
+        return finalize({ ok: false, error: flagSync.error });
+      }
+      const inactiveAccount = targetSlot.isUnified
+        ? ACTIVE_KEYCHAIN_ACCOUNT
+        : ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT;
+      try {
+        kc.delete(ACTIVE_KEYCHAIN_SERVICE, inactiveAccount);
+      } catch {}
 
       // Restore target account's accepted onboarding identity so Antigravity does not
       // re-prompt the "One last thing before getting started..." modal on every switch.
@@ -1765,6 +1873,7 @@ function executeColdAccountJob(job, options = {}) {
           ...registry.profiles[idx],
           lastUsedAt: now,
           tokenFingerprint: targetFp,
+          tokenSlot: targetSlot.slot,
           ...(targetOnboardingUsername ? { onboardingUsername: targetOnboardingUsername } : {}),
           ...(targetOnboardingIsGcpTos ? { onboardingIsGcpTos: targetOnboardingIsGcpTos } : {}),
         };
@@ -1783,7 +1892,8 @@ function executeColdAccountJob(job, options = {}) {
     }
 
     if (action === 'prepare-add') {
-      const activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      const activeSlot = resolveActiveKeychainSlot({ homeDir, geminiDir });
+      const activeSecret = kc.get(activeSlot.service, activeSlot.account);
       let backedUpProfile = null;
       if (activeSecret) {
         const secretEmail = extractEmailHintFromSecret(activeSecret);
@@ -1796,6 +1906,7 @@ function executeColdAccountJob(job, options = {}) {
         backedUpProfile = upsertProfileWithSecret(registry, kc, activeSecret, {
           email: (jobMatchesSecret && job.currentEmail) ? job.currentEmail : hintEmail,
           tierName: jobMatchesSecret ? (job.currentTierName || '') : '',
+          tokenSlot: activeSlot.slot,
           ...(outgoingMatchesStorage
             ? {
                 onboardingUsername: outgoingOnboarding.username,
@@ -1809,13 +1920,18 @@ function executeColdAccountJob(job, options = {}) {
         }
       }
 
-      // Clear local active Keychain slot ONLY (do not call server-side AuthLogout)
+      // Clear both local active Keychain slots & unified session flag ONLY (do not call server-side AuthLogout)
       kc.delete(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
-      const stillPresent = typeof kc.has === 'function'
-        ? kc.has(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT)
-        : Boolean(kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT));
-      if (stillPresent) {
+      if (hasKeychainEntry(kc, ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT)) {
         return finalize({ ok: false, error: '清除当前活动钥匙串条目失败，请重试' });
+      }
+      kc.delete(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT);
+      if (hasKeychainEntry(kc, ACTIVE_KEYCHAIN_SERVICE, ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT)) {
+        return finalize({ ok: false, error: '清除当前活动钥匙串条目失败，请重试' });
+      }
+      const flagSync = syncUnifiedSessionFlag(activeSlot.flagPath, false);
+      if (!flagSync.ok) {
+        return finalize({ ok: false, error: flagSync.error });
       }
 
       if (backedUpProfile && backedUpProfile.id) {
@@ -1883,6 +1999,10 @@ if (require.main === module) {
 module.exports = {
   ACTIVE_KEYCHAIN_SERVICE,
   ACTIVE_KEYCHAIN_ACCOUNT,
+  ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT,
+  UNIFIED_SESSION_FLAG_FILE_NAME,
+  TOKEN_SLOT_LEGACY,
+  TOKEN_SLOT_UNIFIED,
   VAULT_KEYCHAIN_SERVICE,
   PROFILES_FILE_NAME,
   PROFILES_SCHEMA_VERSION,
@@ -1899,6 +2019,13 @@ module.exports = {
   isSupportedPlatform,
   getDefaultStateDir,
   getDefaultUserDataDir,
+  resolveGeminiDir,
+  getUnifiedSessionFlagPath,
+  normalizeTokenSlot,
+  getKeychainSlotDescriptor,
+  resolveActiveKeychainSlot,
+  hasKeychainEntry,
+  syncUnifiedSessionFlag,
   getDefaultAgDir,
   isOfficialAntigravityBundle,
   shellEscapeForSecurity,
@@ -1914,6 +2041,8 @@ module.exports = {
   extractRawEmailHintFromSecret,
   extractEmailHintFromSecret,
   extractIsGcpTosHintFromSecret,
+  extractTokenSlotFromSecret,
+  resolveTokenSlotForSecret,
   extractTierHintFromSecret,
   readOnboardingStateFromAppStorage,
   readJsonFileSafe,

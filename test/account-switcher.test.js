@@ -114,6 +114,7 @@ test('getAccountsStatus uses metadata-only has() with zero -w reads when current
     const status = switcher.getAccountsStatus({
       platform: 'darwin',
       stateDir: tmp,
+      homeDir: tmp,
       keychain: kc,
       currentEmail: 'alice@work.com',
       currentTierName: 'Pro',
@@ -253,6 +254,7 @@ test('getAccountsStatus auto-updates stored generic Ultra tierName to live 5x/20
     const status = switcher.getAccountsStatus({
       platform: 'darwin',
       stateDir: tmp,
+      homeDir: tmp,
       keychain: kc,
       currentEmail: 'five@example.com',
       currentTierName: 'Google AI Ultra 5x',
@@ -645,21 +647,21 @@ test('saveCurrentAccount, renameAccount, removeAccount and non-macOS degradation
 
     const saved = switcher.saveCurrentAccount(
       { email: 'a@work.com', label: '主力 Pro', tierName: 'Pro' },
-      { platform: 'darwin', stateDir: tmp, keychain: kc, detectAgyCliImpl: () => [] }
+      { platform: 'darwin', stateDir: tmp, homeDir: tmp, keychain: kc, detectAgyCliImpl: () => [] }
     );
     assert.equal(saved.ok, true);
     assert.equal(saved.profile.label, '主力 Pro');
 
     const renamed = switcher.renameAccount(
       { targetId: 'a@work.com', label: '工作号 Pro' },
-      { platform: 'darwin', stateDir: tmp, keychain: kc, detectAgyCliImpl: () => [] }
+      { platform: 'darwin', stateDir: tmp, homeDir: tmp, keychain: kc, detectAgyCliImpl: () => [] }
     );
     assert.equal(renamed.ok, true);
     assert.equal(renamed.profile.label, '工作号 Pro');
 
     const removed = switcher.removeAccount(
       { targetId: 'a@work.com' },
-      { platform: 'darwin', stateDir: tmp, keychain: kc, detectAgyCliImpl: () => [] }
+      { platform: 'darwin', stateDir: tmp, homeDir: tmp, keychain: kc, detectAgyCliImpl: () => [] }
     );
     assert.equal(removed.ok, true);
     assert.equal(kc.get('antigravity-hakimi-accounts', 'a@work.com'), null);
@@ -953,6 +955,7 @@ test('getAccountsStatus never pairs mismatched live hint with saved profile or c
     const st1 = switcher.getAccountsStatus({
       platform: 'darwin',
       stateDir: tmp,
+      homeDir: tmp,
       keychain: kc1,
       currentEmail: 'cherishlv1998@gmail.com',
       currentTierName: 'Google AI Pro',
@@ -991,6 +994,7 @@ test('getAccountsStatus never pairs mismatched live hint with saved profile or c
     const st2 = switcher.getAccountsStatus({
       platform: 'darwin',
       stateDir: tmp,
+      homeDir: tmp,
       keychain: kc2,
       currentEmail: 'cherishlv1998@gmail.com',
       currentTierName: 'Google AI Pro',
@@ -2940,7 +2944,7 @@ test('lastSwitchedOutAt records outgoing switch/prepare-add timestamps accuratel
     // 4. Rename preserves existing lastSwitchedOutAt
     const renamed = switcher.renameAccount(
       { targetId: 'alice@work.com', label: 'Alice Work' },
-      { platform: 'darwin', stateDir, keychain: kc, detectAgyCliImpl: () => [] }
+      { platform: 'darwin', stateDir, homeDir, keychain: kc, detectAgyCliImpl: () => [] }
     );
     assert.equal(renamed.ok, true);
     assert.equal(renamed.profile.lastSwitchedOutAt, aliceAfterSw1.lastSwitchedOutAt);
@@ -3293,4 +3297,233 @@ test('renderer account switcher renders lastSwitchedOutAt for inactive accounts 
   assert.match(popRecentEn[0].title, /^Last switched out: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 
   api.dispose();
+});
+
+test('getAccountsStatus and saveCurrentAccount follow antigravity-unified-session marker strictly with zero -w reads when matched', () => {
+  withTempDir((tmp) => {
+    const stateDir = path.join(tmp, 'state');
+    const homeDir = path.join(tmp, 'home');
+    const geminiDir = path.join(homeDir, '.gemini');
+    const userDataDir = path.join(homeDir, 'Library', 'Application Support', 'Antigravity');
+    const flagPath = path.join(geminiDir, switcher.UNIFIED_SESSION_FLAG_FILE_NAME);
+    fs.mkdirSync(geminiDir, { recursive: true });
+    fs.mkdirSync(userDataDir, { recursive: true });
+
+    const secretLegacyOld = encodeGoKeyringSecret({
+      id_token_email: 'alice@gmail.com',
+      auth_method: 'consumer',
+      refresh_token: 'rt-legacy-old',
+    });
+    const secretUnified = encodeGoKeyringSecret({
+      id_token_email: 'alice@gmail.com',
+      auth_method: 'consumer',
+      unified: true,
+      refresh_token: 'rt-unified-new',
+    });
+    switcher.saveProfilesRegistry(
+      {
+        profiles: [
+          {
+            id: 'alice@gmail.com',
+            email: 'alice@gmail.com',
+            tierName: 'Google AI Ultra 20x',
+            tokenFingerprint: switcher.computeTokenFingerprint(secretLegacyOld),
+          },
+        ],
+      },
+      { stateDir }
+    );
+
+    const kc = makeMockKeychain({
+      'gemini::antigravity-unified': secretUnified,
+      'antigravity-hakimi-accounts::alice@gmail.com': secretLegacyOld,
+    });
+
+    // Without unified marker file, slottedTokenStorage selects legacy ("gemini", "antigravity") only
+    const stNoFlag = switcher.getAccountsStatus({
+      platform: 'darwin',
+      stateDir,
+      homeDir,
+      geminiDir,
+      keychain: kc,
+      currentEmail: 'alice@gmail.com',
+      detectAgyCliImpl: () => [],
+    });
+    assert.equal(stNoFlag.ok, true);
+    assert.equal(stNoFlag.hasActiveToken, false);
+    assert.equal(stNoFlag.activeTokenSlot, 'legacy');
+
+    // With unified marker file, metadata-only has() checks ("gemini", "antigravity-unified") with zero -w reads
+    fs.writeFileSync(flagPath, '', { mode: 0o600 });
+    const stUnified = switcher.getAccountsStatus({
+      platform: 'darwin',
+      stateDir,
+      homeDir,
+      geminiDir,
+      keychain: kc,
+      currentEmail: 'alice@gmail.com',
+      currentTierName: 'Google AI Ultra 20x',
+      detectAgyCliImpl: () => [],
+    });
+    assert.equal(stUnified.ok, true);
+    assert.equal(stUnified.hasActiveToken, true);
+    assert.equal(stUnified.activeTokenSlot, 'unified');
+    assert.equal(stUnified.activeProfileId, 'alice@gmail.com');
+    assert.equal(stUnified.currentUnsaved, false);
+    assert.equal(kc.calls.get.length, 0);
+
+    // Dangling marker with only legacy keychain entry stays logged out (matches slottedTokenStorage.active())
+    const kcLegacyOnly = makeMockKeychain({ 'gemini::antigravity': secretLegacyOld });
+    const stDangling = switcher.getAccountsStatus({
+      platform: 'darwin',
+      stateDir,
+      homeDir,
+      geminiDir,
+      keychain: kcLegacyOnly,
+      detectAgyCliImpl: () => [],
+    });
+    assert.equal(stDangling.ok, true);
+    assert.equal(stDangling.hasActiveToken, false);
+    assert.equal(stDangling.activeTokenSlot, 'unified');
+
+    // saveCurrentAccount reads ("gemini", "antigravity-unified") and records tokenSlot='unified'
+    const saved = switcher.saveCurrentAccount(
+      { email: 'alice@gmail.com', tierName: 'Google AI Ultra 20x' },
+      { platform: 'darwin', stateDir, homeDir, geminiDir, userDataDir, keychain: kc, detectAgyCliImpl: () => [] }
+    );
+    assert.equal(saved.ok, true);
+    assert.equal(saved.profile.tokenSlot, 'unified');
+    assert.equal(kc.get('antigravity-hakimi-accounts', 'alice@gmail.com'), secretUnified);
+    assert.equal(switcher.loadProfilesRegistry({ stateDir }).profiles[0].tokenSlot, 'unified');
+  });
+});
+
+test('executeColdAccountJob switches across unified and legacy slots, syncs marker, clears opposite slot, and handles prepare-add', () => {
+  withTempDir((tmp) => {
+    const stateDir = path.join(tmp, 'state');
+    const homeDir = path.join(tmp, 'home');
+    const geminiDir = path.join(homeDir, '.gemini');
+    const userDataDir = path.join(homeDir, 'Library', 'Application Support', 'Antigravity');
+    const flagPath = path.join(geminiDir, coldHelper.UNIFIED_SESSION_FLAG_FILE_NAME);
+    const unifiedFallback = path.join(geminiDir, 'jetski-standalone-oauth-token-unified');
+    const cliUnifiedFallback = path.join(geminiDir, 'antigravity-cli', 'jetski-standalone-oauth-token-unified');
+    fs.mkdirSync(path.dirname(cliUnifiedFallback), { recursive: true });
+    fs.mkdirSync(userDataDir, { recursive: true });
+
+    const secretAliceUnified = encodeGoKeyringSecret({
+      id_token_email: 'alice@gmail.com',
+      auth_method: 'consumer',
+      unified: true,
+      refresh_token: 'rt-alice-unified',
+    });
+    const secretBobLegacy = encodeGoKeyringSecret({
+      id_token_email: 'bob@gmail.com',
+      auth_method: 'consumer',
+      refresh_token: 'rt-bob-legacy',
+    });
+    const secretAliceOldLegacy = encodeGoKeyringSecret({
+      id_token_email: 'alice@gmail.com',
+      auth_method: 'consumer',
+      refresh_token: 'rt-alice-legacy',
+    });
+
+    // Existing registry has no tokenSlot field
+    switcher.saveProfilesRegistry(
+      {
+        profiles: [
+          { id: 'alice@gmail.com', email: 'alice@gmail.com', tierName: 'Ultra', tokenFingerprint: coldHelper.computeTokenFingerprint(secretAliceOldLegacy) },
+          { id: 'bob@gmail.com', email: 'bob@gmail.com', tierName: 'Free', tokenFingerprint: coldHelper.computeTokenFingerprint(secretBobLegacy) },
+        ],
+      },
+      { stateDir }
+    );
+
+    const kc = makeMockKeychain({
+      'gemini::antigravity-unified': secretAliceUnified,
+      'antigravity-hakimi-accounts::alice@gmail.com': secretAliceOldLegacy,
+      'antigravity-hakimi-accounts::bob@gmail.com': secretBobLegacy,
+    });
+    fs.writeFileSync(flagPath, '', { mode: 0o600 });
+    fs.writeFileSync(unifiedFallback, 'stale-unified');
+    fs.writeFileSync(cliUnifiedFallback, 'stale-cli-unified');
+
+    // 1. Switch unified (alice) -> legacy (bob)
+    const swToLegacy = coldHelper.executeColdAccountJob(
+      { action: 'switch', targetId: 'bob@gmail.com', currentEmail: 'alice@gmail.com', stateDir, homeDir, geminiDir, userDataDir },
+      { keychain: kc, skipStop: true, relaunch: false, detectAgyCliImpl: () => [] }
+    );
+    assert.equal(swToLegacy.ok, true);
+    assert.equal(kc.get('gemini', 'antigravity'), secretBobLegacy);
+    assert.equal(kc.get('gemini', 'antigravity-unified'), null);
+    assert.equal(kc.get('antigravity-hakimi-accounts', 'alice@gmail.com'), secretAliceUnified);
+    assert.equal(fs.existsSync(flagPath), false);
+    assert.equal(fs.existsSync(unifiedFallback), false);
+    assert.equal(fs.existsSync(cliUnifiedFallback), false);
+    const regAfterLegacy = switcher.loadProfilesRegistry({ stateDir });
+    assert.equal(regAfterLegacy.profiles.find((p) => p.id === 'alice@gmail.com').tokenSlot, 'unified');
+    assert.equal(regAfterLegacy.profiles.find((p) => p.id === 'bob@gmail.com').tokenSlot, 'legacy');
+
+    // 2. Switch legacy (bob) -> unified (alice), even when tokenSlot metadata is missing (inferred from unified: true)
+    regAfterLegacy.profiles.find((p) => p.id === 'alice@gmail.com').tokenSlot = '';
+    switcher.saveProfilesRegistry(regAfterLegacy, { stateDir });
+    fs.writeFileSync(unifiedFallback, 'stale-unified-2');
+    const swToUnified = coldHelper.executeColdAccountJob(
+      { action: 'switch', targetId: 'alice@gmail.com', currentEmail: 'bob@gmail.com', stateDir, homeDir, geminiDir, userDataDir },
+      { keychain: kc, skipStop: true, relaunch: false, detectAgyCliImpl: () => [] }
+    );
+    assert.equal(swToUnified.ok, true);
+    assert.equal(kc.get('gemini', 'antigravity-unified'), secretAliceUnified);
+    assert.equal(kc.get('gemini', 'antigravity'), null);
+    assert.equal(fs.existsSync(flagPath), true);
+    assert.equal(fs.statSync(flagPath).size, 0);
+    assert.equal(fs.existsSync(unifiedFallback), false);
+    assert.equal(switcher.loadProfilesRegistry({ stateDir }).profiles.find((p) => p.id === 'alice@gmail.com').tokenSlot, 'unified');
+
+    // 3. prepare-add aborts without clearing marker when unified slot deletion fails
+    const failUnifiedDelKc = {
+      has: (s, a) => (s === 'gemini' && a === 'antigravity-unified' ? true : kc.has(s, a)),
+      get: (s, a) => kc.get(s, a),
+      set: (s, a, v) => kc.set(s, a, v),
+      delete: (s, a) => (s === 'gemini' && a === 'antigravity-unified' ? false : kc.delete(s, a)),
+    };
+    const prevAliceSwitchedOut = switcher.loadProfilesRegistry({ stateDir }).profiles.find((p) => p.id === 'alice@gmail.com').lastSwitchedOutAt;
+    const failedPrep = coldHelper.executeColdAccountJob(
+      { action: 'prepare-add', currentEmail: 'alice@gmail.com', stateDir, homeDir, geminiDir, userDataDir },
+      { keychain: failUnifiedDelKc, skipStop: true, relaunch: false, detectAgyCliImpl: () => [] }
+    );
+    assert.equal(failedPrep.ok, false);
+    assert.equal(fs.existsSync(flagPath), true);
+    assert.equal(
+      switcher.loadProfilesRegistry({ stateDir }).profiles.find((p) => p.id === 'alice@gmail.com').lastSwitchedOutAt,
+      prevAliceSwitchedOut
+    );
+
+    // 4. prepare-add succeeds: backs up unified account and removes both slots + marker + fallback
+    kc.set('gemini', 'antigravity', secretBobLegacy);
+    fs.writeFileSync(unifiedFallback, 'stale-unified-3');
+    const prepOk = coldHelper.executeColdAccountJob(
+      { action: 'prepare-add', currentEmail: 'alice@gmail.com', stateDir, homeDir, geminiDir, userDataDir },
+      { keychain: kc, skipStop: true, relaunch: false, detectAgyCliImpl: () => [] }
+    );
+    assert.equal(prepOk.ok, true);
+    assert.equal(prepOk.clearedActive, true);
+    assert.equal(prepOk.backedUpProfile.id, 'alice@gmail.com');
+    assert.equal(prepOk.backedUpProfile.tokenSlot, 'unified');
+    assert.equal(kc.get('gemini', 'antigravity'), null);
+    assert.equal(kc.get('gemini', 'antigravity-unified'), null);
+    assert.equal(fs.existsSync(flagPath), false);
+    assert.equal(fs.existsSync(unifiedFallback), false);
+
+    // 5. Flag-removal failure during unified -> legacy rolls back newly written legacy slot and keeps unified intact
+    kc.set('gemini', 'antigravity-unified', secretAliceUnified);
+    fs.mkdirSync(flagPath);
+    fs.writeFileSync(path.join(flagPath, 'lock'), 'dir');
+    const failFlagSwitch = coldHelper.executeColdAccountJob(
+      { action: 'switch', targetId: 'bob@gmail.com', currentEmail: 'alice@gmail.com', stateDir, homeDir, geminiDir, userDataDir },
+      { keychain: kc, skipStop: true, relaunch: false, detectAgyCliImpl: () => [] }
+    );
+    assert.equal(failFlagSwitch.ok, false);
+    assert.equal(kc.get('gemini', 'antigravity'), null);
+    assert.equal(kc.get('gemini', 'antigravity-unified'), secretAliceUnified);
+  });
 });

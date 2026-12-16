@@ -28,6 +28,8 @@ const coldHelper = require('./meter-account-cold-helper');
 const {
   ACTIVE_KEYCHAIN_SERVICE,
   ACTIVE_KEYCHAIN_ACCOUNT,
+  ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT,
+  UNIFIED_SESSION_FLAG_FILE_NAME,
   VAULT_KEYCHAIN_SERVICE,
   PROFILES_FILE_NAME,
   COLD_HELPER_FILE_NAME,
@@ -37,6 +39,7 @@ const {
   LEGACY_ONBOARDING_APP_STORAGE_KEYS,
   isSupportedPlatform,
   getDefaultUserDataDir,
+  resolveActiveKeychainSlot,
   isOfficialAntigravityBundle,
   shellEscapeForSecurity,
   createMacOsKeychainAdapter,
@@ -185,10 +188,12 @@ function getAccountsStatus(options = {}) {
   const kc = resolveKeychain(options);
   const registry = loadProfilesRegistry({ stateDir });
 
+  const activeSlot = resolveActiveKeychainSlot(options);
+
   // 1. Metadata-only active check first (avoids reading plaintext secret when live email matches)
   let hasActiveToken = false;
   try {
-    hasActiveToken = keychainHas(kc, ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+    hasActiveToken = keychainHas(kc, activeSlot.service, activeSlot.account);
   } catch (err) {
     return {
       ok: false,
@@ -210,7 +215,7 @@ function getAccountsStatus(options = {}) {
   // Only read active slot secret once if needed to identify an unmapped/unlabelled active token
   if (hasActiveToken && (!hintEmail || !activeProfile)) {
     try {
-      const activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      const activeSecret = kc.get(activeSlot.service, activeSlot.account);
       if (!activeSecret) {
         hasActiveToken = false;
       } else {
@@ -287,6 +292,7 @@ function getAccountsStatus(options = {}) {
     ok: true,
     supported: true,
     hasActiveToken,
+    activeTokenSlot: activeSlot.slot,
     activeFingerprint: activeFingerprint || activeProfile?.tokenFingerprint || null,
     activeEmail: hintEmail || activeProfile?.email || null,
     activeTierName: sanitizeTierName(hintTier || activeProfile?.tierName || ''),
@@ -312,9 +318,10 @@ function saveCurrentAccount(payload = {}, options = {}) {
   const kc = resolveKeychain(options);
   const registry = loadProfilesRegistry({ stateDir });
 
+  const activeSlot = resolveActiveKeychainSlot(options);
   let activeSecret = null;
   try {
-    activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+    activeSecret = kc.get(activeSlot.service, activeSlot.account);
   } catch (err) {
     return { ok: false, supported: true, error: err.message || '读取当前登录凭据失败' };
   }
@@ -339,6 +346,7 @@ function saveCurrentAccount(payload = {}, options = {}) {
       email: metaMatchesSecret ? rawEmail : secretEmail,
       label: payload.label,
       tierName: metaMatchesSecret ? (payload.tierName || payload.currentTierName || options.currentTierName || '') : '',
+      tokenSlot: activeSlot.slot,
       ...(onboardingMatches
         ? {
             onboardingUsername: currentOnboarding.username,
@@ -980,6 +988,8 @@ function touchProfileLastUsed(targetId, options = {}) {
 module.exports = {
   ACTIVE_KEYCHAIN_SERVICE,
   ACTIVE_KEYCHAIN_ACCOUNT,
+  ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT,
+  UNIFIED_SESSION_FLAG_FILE_NAME,
   VAULT_KEYCHAIN_SERVICE,
   PROFILES_FILE_NAME,
   isSupportedPlatform,
