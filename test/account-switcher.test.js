@@ -55,6 +55,123 @@ function withTempDir(fn) {
   }
 }
 
+function withUnifiedSession(check) {
+  withTempDir((homeDir) => {
+    const stateDir = path.join(homeDir, 'state');
+    const geminiDir = path.join(homeDir, '.gemini');
+    const userDataDir = path.join(homeDir, 'data');
+    fs.mkdirSync(geminiDir);
+    fs.mkdirSync(userDataDir);
+    fs.writeFileSync(path.join(geminiDir, 'antigravity-unified-session'), '');
+    fs.writeFileSync(path.join(userDataDir, 'credential-user-scope'), 'old');
+    const alice = 'alice@example.org';
+    const bob = 'bob@example.org';
+    const snapshot = (email) => encodeGoKeyringSecret({
+      id_token_email: email, token: { refresh_token: 'fixture-' + email }, client_field: email,
+    });
+    const legacy = 'gemini::antigravity';
+    const unified = 'gemini::antigravity-unified';
+    const vault = 'antigravity-hakimi-accounts::';
+    const kc = makeMockKeychain({
+      [legacy]: snapshot(bob), [unified]: snapshot(alice), [vault + bob]: snapshot(bob),
+    });
+    const paths = { stateDir, geminiDir, homeDir, userDataDir };
+    const opts = { ...paths, platform: 'darwin', keychain: kc, detectAgyCliImpl: () => [], skipStop: true, relaunch: false };
+    switcher.saveProfilesRegistry({ profiles: [{ id: bob, email: bob }] }, opts);
+    const job = (targetId, currentEmail = alice) => coldHelper.executeColdAccountJob({
+      ...paths, action: targetId ? 'switch' : 'prepare-add', targetId, currentEmail,
+    }, opts);
+    check({ kc, job, opts, alice, bob, snapshot, legacy, unified, vault });
+  });
+}
+
+test('unified session wins over a stale legacy login, including save, return switch and prepare-add', () => {
+  withUnifiedSession(({ kc, job, opts, alice, bob, snapshot, legacy, unified, vault }) => {
+    assert.equal(switcher.getAccountsStatus(opts).activeEmail, alice);
+    const saved = switcher.saveCurrentAccount({ email: bob }, opts);
+    assert.equal(saved.profile.email, alice);
+    assert.equal(kc.store.get(vault + bob), snapshot(bob));
+    const result = job(bob);
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.previousProfile.email, alice);
+    assert.equal(kc.store.get(unified), snapshot(bob));
+    assert.equal(kc.store.get(vault + alice), snapshot(alice));
+    assert.equal(fs.existsSync(path.join(opts.userDataDir, 'credential-user-scope')), false);
+    assert.equal(switcher.getAccountsStatus({ ...opts, consumeLastResult: true }).lastColdResult, null);
+    assert.equal(switcher.getAccountsStatus({ ...opts, currentEmail: alice }).lastColdResult.ok, false);
+    assert.equal(job(alice, bob).ok, true);
+    kc.calls.get.length = 0;
+    const status = switcher.getAccountsStatus({ ...opts, currentEmail: alice });
+    assert.equal(status.lastColdResult.ok, true);
+    assert.equal(status.activeProfileId, alice);
+    assert.equal(kc.calls.get.length, 0);
+    for (const key of [legacy, unified]) assert.equal(kc.store.get(key), snapshot(alice));
+    assert.equal(job(null).ok, true);
+    for (const key of [legacy, unified]) assert.equal(kc.store.has(key), false);
+    for (const email of [alice, bob]) assert.equal(kc.store.get(vault + email), snapshot(email));
+    for (const file of ['account-profiles-v1.json', 'runtime/cold-switch-last-result.json', 'runtime/cold-switch.log']) {
+      assert.doesNotMatch(fs.readFileSync(path.join(opts.stateDir, file), 'utf8'), /fixture-|go-keyring-base64:/);
+    }
+  });
+});
+
+test('unified-only login stays independent of legacy storage and verifies the backup before logout', () => {
+  withUnifiedSession(({ kc, job, alice, bob, snapshot, legacy, unified, vault }) => {
+    kc.store.delete(legacy);
+    const originalSet = kc.set.bind(kc);
+    kc.store.set(vault + alice, 'stale');
+    kc.set = (s, a, v) => s === 'antigravity-hakimi-accounts' || originalSet(s, a, v);
+    assert.equal(job(null).ok, false);
+    assert.equal(kc.store.get(unified), snapshot(alice));
+    kc.set = originalSet;
+    assert.equal(job(bob).ok, true);
+    assert.equal(kc.store.get(unified), snapshot(bob));
+    assert.equal(kc.store.has(legacy), false);
+  });
+});
+
+test('unified switch fails closed before touching live items on unknown or missing credentials', () => {
+  withUnifiedSession(({ kc, job, bob, unified, vault, alice, snapshot }) => {
+    kc.store.delete(unified);
+    assert.equal(job(bob).ok, false);
+    kc.store.set(unified, 'unrecognized');
+    assert.equal(job(bob).ok, false);
+    kc.store.set(unified, snapshot(alice));
+    kc.store.set(vault + bob, snapshot(alice));
+    assert.equal(job(bob).code, 'VAULT_IDENTITY_MISMATCH');
+    kc.store.set(vault + bob, '{}');
+    assert.equal(job(bob).ok, false);
+    assert.equal(kc.calls.set.length + kc.calls.delete.length, 0);
+  });
+});
+
+test('unified switch rolls back failed secondary write and does not report success on silent write failure', () => {
+  withUnifiedSession(({ kc, job, opts, alice, bob, snapshot, legacy, unified }) => {
+    kc.store.set(legacy, snapshot(alice));
+    const set = kc.set.bind(kc);
+    kc.set = (service, key, value) => {
+      if (key === 'antigravity') throw new Error('simulated failure');
+      return set(service, key, value);
+    };
+    assert.equal(job(bob).ok, false);
+    for (const key of [legacy, unified]) assert.equal(kc.store.get(key), snapshot(alice));
+    kc.set = (service, key, value) => key === 'antigravity-unified' || set(service, key, value);
+    assert.equal(job(bob).ok, false);
+    assert.equal(fs.readFileSync(path.join(opts.userDataDir, 'credential-user-scope'), 'utf8'), 'old');
+    assert.equal(switcher.loadProfilesRegistry(opts).profiles.find(p => p.email === alice).lastSwitchedOutAt, '');
+  });
+});
+
+test('pre-2.40 desktops ignore a unified marker created by another client', () => {
+  withUnifiedSession(({ opts }) => {
+    const appBundlePath = path.join(opts.homeDir, 'Fixture.app');
+    const resources = path.join(appBundlePath, 'Contents', 'Resources');
+    fs.mkdirSync(resources, { recursive: true });
+    fs.writeFileSync(path.join(resources, 'hakimi-build-meta.json'), '{"antigravityVersion":"2.38.0"}');
+    assert.equal(coldHelper.activeAccountForSession({ ...opts, appBundlePath }), 'antigravity');
+  });
+});
+
 test('shellEscapeForSecurity quotes safely and blocks control characters', () => {
   assert.equal(switcher.shellEscapeForSecurity('gemini'), 'gemini');
   assert.equal(switcher.shellEscapeForSecurity('user@example.com'), 'user@example.com');
@@ -113,6 +230,7 @@ test('getAccountsStatus uses metadata-only has() with zero -w reads when current
 
     const status = switcher.getAccountsStatus({
       platform: 'darwin',
+      homeDir: tmp,
       stateDir: tmp,
       keychain: kc,
       currentEmail: 'alice@work.com',
@@ -252,6 +370,7 @@ test('getAccountsStatus auto-updates stored generic Ultra tierName to live 5x/20
 
     const status = switcher.getAccountsStatus({
       platform: 'darwin',
+      homeDir: tmp,
       stateDir: tmp,
       keychain: kc,
       currentEmail: 'five@example.com',
@@ -645,7 +764,7 @@ test('saveCurrentAccount, renameAccount, removeAccount and non-macOS degradation
 
     const saved = switcher.saveCurrentAccount(
       { email: 'a@work.com', label: '主力 Pro', tierName: 'Pro' },
-      { platform: 'darwin', stateDir: tmp, keychain: kc, detectAgyCliImpl: () => [] }
+      { platform: 'darwin', homeDir: tmp, stateDir: tmp, keychain: kc, detectAgyCliImpl: () => [] }
     );
     assert.equal(saved.ok, true);
     assert.equal(saved.profile.label, '主力 Pro');
@@ -951,6 +1070,7 @@ test('getAccountsStatus never pairs mismatched live hint with saved profile or c
     );
 
     const st1 = switcher.getAccountsStatus({
+      homeDir: tmp,
       platform: 'darwin',
       stateDir: tmp,
       keychain: kc1,
@@ -989,6 +1109,7 @@ test('getAccountsStatus never pairs mismatched live hint with saved profile or c
       'antigravity-hakimi-accounts::solaris1998llc@gmail.com': secretPro,
     });
     const st2 = switcher.getAccountsStatus({
+      homeDir: tmp,
       platform: 'darwin',
       stateDir: tmp,
       keychain: kc2,

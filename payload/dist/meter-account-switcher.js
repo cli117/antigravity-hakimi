@@ -28,6 +28,9 @@ const coldHelper = require('./meter-account-cold-helper');
 const {
   ACTIVE_KEYCHAIN_SERVICE,
   ACTIVE_KEYCHAIN_ACCOUNT,
+  UNIFIED_KEYCHAIN_ACCOUNT,
+  activeAccountForSession,
+  validateUnifiedSnapshot,
   VAULT_KEYCHAIN_SERVICE,
   PROFILES_FILE_NAME,
   COLD_HELPER_FILE_NAME,
@@ -166,7 +169,9 @@ function readAndConsumeLastColdResult(options = {}) {
   const resPath = getColdResultPath({ stateDir });
   const readRes = readJsonFileSafe(resPath, null);
   if (!readRes.ok || !readRes.data) return null;
-  if (options.consumeLastResult === true) {
+  const pendingIdentity = readRes.data.ok && readRes.data.action === 'switch' && !options.liveHintEmail;
+  if (pendingIdentity) return null;
+  if (options.consumeLastResult === true || (readRes.data.action === 'switch' && options.liveHintEmail)) {
     try {
       fs.unlinkSync(resPath);
     } catch {}
@@ -186,9 +191,10 @@ function getAccountsStatus(options = {}) {
   const registry = loadProfilesRegistry({ stateDir });
 
   // 1. Metadata-only active check first (avoids reading plaintext secret when live email matches)
+  const primary = activeAccountForSession(options);
   let hasActiveToken = false;
   try {
-    hasActiveToken = keychainHas(kc, ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+    hasActiveToken = keychainHas(kc, ACTIVE_KEYCHAIN_SERVICE, primary);
   } catch (err) {
     return {
       ok: false,
@@ -210,7 +216,7 @@ function getAccountsStatus(options = {}) {
   // Only read active slot secret once if needed to identify an unmapped/unlabelled active token
   if (hasActiveToken && (!hintEmail || !activeProfile)) {
     try {
-      const activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      const activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, primary);
       if (!activeSecret) {
         hasActiveToken = false;
       } else {
@@ -278,10 +284,17 @@ function getAccountsStatus(options = {}) {
     : detectRunningAgyCliProcesses(options);
   const agyCliPids = Array.isArray(agyProcs) ? agyProcs.map((p) => p.pid) : [];
 
-  const lastColdResult = readAndConsumeLastColdResult({
+  let lastColdResult = readAndConsumeLastColdResult({
     stateDir,
+    liveHintEmail,
     consumeLastResult: options.consumeLastResult === true,
   });
+  if (lastColdResult?.ok && lastColdResult.action === 'switch' && lastColdResult.switchedTo) {
+    const expected = normalizeEmail(lastColdResult.switchedTo.email);
+    if (!hasActiveToken || (expected && expected !== liveHintEmail)) {
+      lastColdResult = { ...lastColdResult, ok: false, error: '重启后登录账号与目标不一致，请勿覆盖快照，请重新登录目标账号' };
+    }
+  }
 
   return {
     ok: true,
@@ -314,7 +327,9 @@ function saveCurrentAccount(payload = {}, options = {}) {
 
   let activeSecret = null;
   try {
-    activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+    const primary = activeAccountForSession(options);
+    activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, primary);
+    if (activeSecret && primary === UNIFIED_KEYCHAIN_ACCOUNT) validateUnifiedSnapshot(activeSecret);
   } catch (err) {
     return { ok: false, supported: true, error: err.message || '读取当前登录凭据失败' };
   }

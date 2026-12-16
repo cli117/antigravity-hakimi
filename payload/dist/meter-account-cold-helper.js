@@ -24,6 +24,7 @@ const { execFileSync, spawn } = require('child_process');
 
 const ACTIVE_KEYCHAIN_SERVICE = 'gemini';
 const ACTIVE_KEYCHAIN_ACCOUNT = 'antigravity';
+const UNIFIED_KEYCHAIN_ACCOUNT = 'antigravity-unified';
 const VAULT_KEYCHAIN_SERVICE = 'antigravity-hakimi-accounts';
 const PROFILES_FILE_NAME = 'account-profiles-v1.json';
 const PROFILES_SCHEMA_VERSION = '1.0.0';
@@ -330,6 +331,65 @@ function extractEmailHintFromSecret(rawSecret) {
   return normalizeEmail(extractRawEmailHintFromSecret(rawSecret));
 }
 
+// The migration flag is per user. An older desktop can coexist with a migrated CLI.
+function activeAccountForSession(options = {}) {
+  const root = options.geminiDir || path.join(options.homeDir || os.homedir(), '.gemini');
+  if (!fs.existsSync(path.join(root, 'antigravity-unified-session'))) return ACTIVE_KEYCHAIN_ACCOUNT;
+  const resources = options.appBundlePath
+    ? path.join(options.appBundlePath, 'Contents', 'Resources')
+    : process.resourcesPath;
+  const version = resources && readJsonFileSafe(path.join(resources, 'hakimi-build-meta.json'), null).data?.antigravityVersion;
+  const match = /^(\d+)\.(\d+)/.exec(version || '');
+  if (match && (+match[1] < 2 || (+match[1] === 2 && +match[2] < 40))) return ACTIVE_KEYCHAIN_ACCOUNT;
+  return UNIFIED_KEYCHAIN_ACCOUNT;
+}
+
+function validateUnifiedSnapshot(raw) {
+  const data = parseStoredTokenMetadata(raw);
+  const token = data?.token;
+  if (!extractEmailHintFromSecret(raw) || !token || typeof token.refresh_token !== 'string' ||
+      !token.refresh_token.trim()) {
+    throw new Error('无法确认统一会话的账号或凭据格式，请用客户端重新登录后再保存快照');
+  }
+}
+
+// Preserve the complete target snapshot, including its own account-specific fields.
+// Never merge identity fields from the outgoing user into the new session.
+function replaceActiveSession(kc, primary, before, next) {
+  const service = ACTIVE_KEYCHAIN_SERVICE;
+  const changes = [[primary, before]];
+  if (primary === UNIFIED_KEYCHAIN_ACCOUNT) {
+    const legacy = kc.get(service, ACTIVE_KEYCHAIN_ACCOUNT);
+    if (legacy) changes.push([ACTIVE_KEYCHAIN_ACCOUNT, legacy]);
+  }
+  function writeChecked(account, value) {
+    if (value === null) {
+      kc.delete(service, account);
+      if (kc.has ? kc.has(service, account) : kc.get(service, account)) throw new Error('清除当前活动钥匙串条目失败，请重试');
+    } else {
+      kc.set(service, account, value);
+      if (kc.get(service, account) !== value) throw new Error('写入目标账号钥匙串凭据校验失败');
+    }
+  }
+  const attempted = [];
+  try {
+    for (const [account, previous] of changes) {
+      if (previous === next) continue;
+      attempted.push([account, previous]);
+      writeChecked(account, next);
+    }
+  } catch (error) {
+    let restored = true;
+    for (const [account, previous] of attempted.reverse()) {
+      try {
+        if (kc.get(service, account) !== previous) writeChecked(account, previous);
+      } catch { restored = false; }
+    }
+    if (!restored) throw new Error('切换失败且无法确认原登录已恢复，请重新登录，暂勿更新快照');
+    throw error;
+  }
+}
+
 function extractIsGcpTosHintFromSecret(rawSecret) {
   const parsed = parseStoredTokenMetadata(rawSecret);
   if (!parsed) return 'false';
@@ -530,15 +590,9 @@ function upsertProfileWithSecret(registry, kc, rawSecret, meta = {}) {
   }
 
   kc.set(VAULT_KEYCHAIN_SERVICE, id, rawSecret);
-  if (typeof kc.has === 'function') {
-    if (!kc.has(VAULT_KEYCHAIN_SERVICE, id)) {
-      throw new Error('回读校验钥匙串备份条目失败');
-    }
-  } else {
-    const verify = kc.get(VAULT_KEYCHAIN_SERVICE, id);
-    if (!verify || computeTokenFingerprint(verify) !== fp) {
-      throw new Error('回读校验钥匙串备份条目失败');
-    }
+  // An existing entry can still contain an outdated snapshot after a failed update.
+  if (kc.get(VAULT_KEYCHAIN_SERVICE, id) !== rawSecret) {
+    throw new Error('回读校验钥匙串备份条目失败');
   }
 
   const now = new Date().toISOString();
@@ -1639,6 +1693,16 @@ function executeColdAccountJob(job, options = {}) {
 
     const registry = loadProfilesRegistry({ stateDir });
     const outgoingOnboarding = readOnboardingStateFromAppStorage(userDataDir);
+    const primary = activeAccountForSession({ geminiDir, appBundlePath });
+    const unified = primary === UNIFIED_KEYCHAIN_ACCOUNT;
+    const readCurrent = () => {
+      const current = kc.get(ACTIVE_KEYCHAIN_SERVICE, primary);
+      if (unified) {
+        if (!current) throw new Error('统一会话尚未登录，请先用客户端登录，原快照已保留');
+        validateUnifiedSnapshot(current);
+      }
+      return current;
+    };
 
     if (action === 'switch') {
       const targetId = sanitizeProfileId(job.targetId);
@@ -1671,10 +1735,11 @@ function executeColdAccountJob(job, options = {}) {
           error: `目标账号快照 (${expectedTargetEmail}) 对应的钥匙串凭据实际属于 ${targetSecretEmail}，已中止切换以防串号。请删除该异常快照后重新登录并保存`,
         });
       }
+      if (unified) validateUnifiedSnapshot(targetSecret);
       const targetFp = computeTokenFingerprint(targetSecret);
 
       // Backup current active slot first so refreshed tokens are never lost
-      const activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      const activeSecret = readCurrent();
       let autoSavedPrevious = false;
       let previousProfile = null;
       if (activeSecret) {
@@ -1719,12 +1784,7 @@ function executeColdAccountJob(job, options = {}) {
         }
       }
 
-      // Overwrite active Keychain slot atomically via stdin `security -i`
-      kc.set(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT, targetSecret);
-      const verifyActive = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
-      if (!verifyActive || computeTokenFingerprint(verifyActive) !== targetFp) {
-        return finalize({ ok: false, error: '写入目标账号钥匙串凭据校验失败' });
-      }
+      replaceActiveSession(kc, primary, activeSecret, targetSecret);
 
       // Restore target account's accepted onboarding identity so Antigravity does not
       // re-prompt the "One last thing before getting started..." modal on every switch.
@@ -1783,7 +1843,7 @@ function executeColdAccountJob(job, options = {}) {
     }
 
     if (action === 'prepare-add') {
-      const activeSecret = kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      const activeSecret = readCurrent();
       let backedUpProfile = null;
       if (activeSecret) {
         const secretEmail = extractEmailHintFromSecret(activeSecret);
@@ -1809,14 +1869,8 @@ function executeColdAccountJob(job, options = {}) {
         }
       }
 
-      // Clear local active Keychain slot ONLY (do not call server-side AuthLogout)
-      kc.delete(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
-      const stillPresent = typeof kc.has === 'function'
-        ? kc.has(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT)
-        : Boolean(kc.get(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT));
-      if (stillPresent) {
-        return finalize({ ok: false, error: '清除当前活动钥匙串条目失败，请重试' });
-      }
+      // Prevent an older local login from being imported again during onboarding.
+      replaceActiveSession(kc, primary, activeSecret, null);
 
       if (backedUpProfile && backedUpProfile.id) {
         const now = new Date().toISOString();
@@ -1881,6 +1935,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  activeAccountForSession,
+  UNIFIED_KEYCHAIN_ACCOUNT,
+  validateUnifiedSnapshot,
   ACTIVE_KEYCHAIN_SERVICE,
   ACTIVE_KEYCHAIN_ACCOUNT,
   VAULT_KEYCHAIN_SERVICE,
