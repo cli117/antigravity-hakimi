@@ -2345,6 +2345,28 @@
           </div>
         </div>
 
+        <!-- 5.5 模型额度卡片显示（支持彻底隐藏，含最小化圆环） -->
+        <div class="ctx-settings-card" id="model-quota-settings-card" data-collapsed="true">
+          <button id="btn-collapse-model-quota-settings" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="model-quota-settings-body">
+            <span class="ctx-settings-card-title" data-i18n="settings.modelQuota.title">📊 模型额度卡片显示</span>
+            <span class="ctx-settings-card-hdr-right">
+              <span id="model-quota-settings-badge" class="key-pill pill-muted" data-i18n="settings.modelQuota.badgeShown">显示中</span>
+              <span class="ctx-settings-card-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div id="model-quota-settings-body" class="ctx-settings-card-body" hidden>
+            <label class="ctx-toggle-row" for="btn-toggle-model-quota-card">
+              <span class="ctx-toggle-row-text">
+                <span class="ctx-toggle-row-title" data-i18n="settings.modelQuota.toggleTitle">显示模型额度卡片</span>
+                <span class="ctx-toggle-row-sub" data-i18n="settings.modelQuota.toggleSub">关闭后彻底隐藏左下角模型额度卡片（含最小化圆环），卡片内的 Effort 速切、模型快捷键弹窗入口与拼车占比行也会一并隐藏；多账号切换仍可在上方设置卡片中操作</span>
+              </span>
+              <button id="btn-toggle-model-quota-card" class="ctx-switch" type="button" role="switch" aria-checked="true" data-checked="true" data-i18n-aria="settings.modelQuota.toggleTitle">
+                <span class="ctx-switch-thumb"></span>
+              </button>
+            </label>
+          </div>
+        </div>
+
         <!-- 5.6 拼车本机占比显示开关（默认关闭，拼车用户按需开启） -->
         <div class="ctx-settings-card" id="quota-share-settings-card" data-collapsed="true">
           <button id="btn-collapse-quota-share" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="quota-share-settings-body">
@@ -4116,6 +4138,11 @@
       'settings.convActions.archiveSub': { 'zh-CN': '关闭后隐藏侧边栏会话行外露的归档图标，避免点击或悬停时误触归档', 'zh-TW': '關閉後隱藏側邊欄工作階段列外露的封存圖示，避免點擊或懸停時誤觸封存', en: 'Hide the inline Archive icon on sidebar conversation rows to avoid accidental archiving' },
       'settings.convActions.pinTitle': { 'zh-CN': '显示置顶按钮', 'zh-TW': '顯示置頂按鈕', en: 'Show Pin Button' },
       'settings.convActions.pinSub': { 'zh-CN': '关闭后隐藏侧边栏会话行外露的置顶图标，界面更清爽', 'zh-TW': '關閉後隱藏側邊欄工作階段列外露的置頂圖示，介面更清爽', en: 'Hide the inline Pin icon on sidebar conversation rows for a cleaner sidebar' },
+      'settings.modelQuota.title': { 'zh-CN': '📊 模型额度卡片显示', 'zh-TW': '📊 模型額度卡片顯示', en: '📊 Model Quota Card' },
+      'settings.modelQuota.badgeShown': { 'zh-CN': '显示中', 'zh-TW': '顯示中', en: 'Shown' },
+      'settings.modelQuota.badgeHidden': { 'zh-CN': '已隐藏', 'zh-TW': '已隱藏', en: 'Hidden' },
+      'settings.modelQuota.toggleTitle': { 'zh-CN': '显示模型额度卡片', 'zh-TW': '顯示模型額度卡片', en: 'Show Model Quota Card' },
+      'settings.modelQuota.toggleSub': { 'zh-CN': '关闭后彻底隐藏左下角模型额度卡片（含最小化圆环），卡片内的 Effort 速切、模型快捷键弹窗入口与拼车占比行也会一并隐藏；多账号切换仍可在上方设置卡片中操作', 'zh-TW': '關閉後徹底隱藏左下角模型額度卡片（含最小化圓環），卡片內的 Effort 速切、模型快捷鍵彈窗入口與拼車佔比列也會一併隱藏；多帳號切換仍可在上方設定卡片中操作', en: 'Completely hide the bottom-left model quota card (including its minimized ring). The inline Effort stepper, model shortcuts popover button, and local share row are hidden too; account switching remains available in the settings card above.' },
 
       // Side Question 完成未读提示与直达
       'sq.unread.single': { 'zh-CN': '旁路提问已完成', 'zh-TW': '旁路提問已完成', en: 'Side question finished' },
@@ -8093,6 +8120,9 @@
   let observedQuotaNav = null;
   let show5hQuota = true;
   let quotaDisplayMode = 'used';
+  let quotaCardVisible = true;
+  const mqSettingsBadgeEl = el('model-quota-settings-badge');
+  const mqSettingsToggleBtn = el('btn-toggle-model-quota-card');
   // userMinimized 记住「侧边栏展开时」的用户偏好；侧边栏收起时自动缩为左下角小圆环，重新打开侧边栏后恢复至记忆态
   let userMinimized = false;
   let collapsedTempExpanded = false;
@@ -8142,6 +8172,11 @@
       userMinimized = uiPrefs.quotaMinimized;
       changed = true;
     }
+    if (typeof uiPrefs.quotaCardVisible === 'boolean' && uiPrefs.quotaCardVisible !== quotaCardVisible) {
+      quotaCardVisible = uiPrefs.quotaCardVisible;
+      changed = true;
+      renderModelQuotaSettingsUI();
+    }
     if (uiPrefs.modelShortcuts && typeof uiPrefs.modelShortcuts === 'object') {
       const sanitized = sanitizeModelShortcutsConfig(uiPrefs.modelShortcuts);
       if (JSON.stringify(sanitized) !== JSON.stringify(modelShortcutsConfig)) {
@@ -8159,6 +8194,7 @@
       if (typeof patch.quotaShow5h === 'boolean') localStorage?.setItem('ag_quota_show_5h', patch.quotaShow5h ? '1' : '0');
       if (patch.quotaDisplayMode) localStorage?.setItem('ag_quota_display_mode', patch.quotaDisplayMode);
       if (typeof patch.quotaMinimized === 'boolean') localStorage?.setItem('ag_quota_minimized', patch.quotaMinimized ? '1' : '0');
+      if (typeof patch.quotaCardVisible === 'boolean') localStorage?.setItem('ag_quota_card_visible', patch.quotaCardVisible ? '1' : '0');
       if (patch.modelShortcuts !== undefined) {
         localStorage?.setItem('ag_model_shortcuts_v1', JSON.stringify(patch.modelShortcuts));
       }
@@ -8205,6 +8241,27 @@
     return show5hQuota;
   }
 
+  function renderModelQuotaSettingsUI() {
+    const visible = Boolean(quotaCardVisible);
+    if (mqSettingsToggleBtn) {
+      mqSettingsToggleBtn.setAttribute('aria-checked', String(visible));
+      mqSettingsToggleBtn.setAttribute('data-checked', String(visible));
+    }
+    if (mqSettingsBadgeEl) {
+      mqSettingsBadgeEl.textContent = t(visible ? 'settings.modelQuota.badgeShown' : 'settings.modelQuota.badgeHidden');
+      mqSettingsBadgeEl.className = `key-pill ${visible ? 'pill-muted' : 'pill-ok'}`;
+    }
+  }
+
+  function setModelQuotaCardVisibleState(nextVisible, persist = true) {
+    const target = Boolean(nextVisible);
+    quotaCardVisible = target;
+    if (persist) persistModelQuotaPrefs({ quotaCardVisible: target });
+    renderModelQuotaSettingsUI();
+    renderModelQuota(true);
+    return target;
+  }
+
   // 启动时优先从宿主持久化配置快照恢复（Antigravity 每次重启随机分配 localhost 端口，不能只靠 localStorage）
   (() => {
     const bootUi = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences) || null;
@@ -8222,6 +8279,11 @@
         const savedMin = localStorage?.getItem('ag_quota_minimized');
         if (savedMin === '1' || savedMin === 'true') userMinimized = true;
         else if (savedMin === '0' || savedMin === 'false') userMinimized = false;
+      }
+      if (typeof bootUi?.quotaCardVisible !== 'boolean') {
+        const savedVis = localStorage?.getItem('ag_quota_card_visible');
+        if (savedVis === '0' || savedVis === 'false') quotaCardVisible = false;
+        else if (savedVis === '1' || savedVis === 'true') quotaCardVisible = true;
       }
       if (!bootUi?.modelShortcuts) {
         const savedSc = localStorage?.getItem('ag_model_shortcuts_v1');
@@ -8756,6 +8818,7 @@
   qDom.toggle5hBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); toggleModelQuota5hState(); });
   qDom.minimizeBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); setModelQuotaMinimizedState(true); });
   qDom.dotBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); setModelQuotaMinimizedState(false); });
+  mqSettingsToggleBtn?.addEventListener('click', () => { setModelQuotaCardVisibleState(!quotaCardVisible); });
 
   const preventFocusSteal = (e) => { e?.preventDefault?.(); };
   qDom.effortPill?.addEventListener('mousedown', preventFocusSteal);
@@ -8902,11 +8965,27 @@
     }
     observeSidebarNavForQuota(nav);
     const navRect = typeof nav.getBoundingClientRect === 'function' ? nav.getBoundingClientRect() : null;
+    const isInConversationList = (node) => Boolean(
+      node?.closest?.('[data-testid="conversation-list-sidebar"]') ||
+      node?.closest?.('[data-testid="conversation-row-sidebar"]')
+    );
+    const navBottom = navRect
+      ? (Number.isFinite(navRect.bottom) ? navRect.bottom : navRect.top + navRect.height)
+      : Infinity;
     let settingsAnchor = null;
     if (typeof nav.querySelectorAll === 'function') {
+      for (const exact of nav.querySelectorAll('[data-testid="settings-button"]')) {
+        if (!exact || quotaHost.contains?.(exact) || isInConversationList(exact)) continue;
+        const r = typeof exact.getBoundingClientRect === 'function' ? exact.getBoundingClientRect() : null;
+        if (r && r.width === 0 && r.height === 0) continue;
+        settingsAnchor = exact;
+        break;
+      }
+    }
+    if (!settingsAnchor && typeof nav.querySelectorAll === 'function') {
       let bestTop = -1;
       for (const item of nav.querySelectorAll('button, a, [role="button"]')) {
-        if (!item || quotaHost.contains?.(item)) continue;
+        if (!item || quotaHost.contains?.(item) || isInConversationList(item)) continue;
         const label = String(item.getAttribute?.('aria-label') || item.getAttribute?.('title') || item.textContent || '').trim();
         const testId = String(item.getAttribute?.('data-testid') || '');
         const href = String(item.getAttribute?.('href') || '');
@@ -8914,7 +8993,7 @@
         const r = typeof item.getBoundingClientRect === 'function' ? item.getBoundingClientRect() : null;
         if (r && r.width === 0 && r.height === 0) continue;
         const topVal = r ? r.top : 1;
-        if ((!navRect || !r || r.top >= navRect.top + navRect.height * 0.45) && topVal >= bestTop) {
+        if ((!navRect || !r || (r.top >= navRect.top + navRect.height * 0.45 && r.top < navBottom)) && topVal >= bestTop) {
           bestTop = topVal;
           settingsAnchor = item;
         }
@@ -9156,6 +9235,17 @@
 
   function renderModelQuota(force = false) {
     if (!qDom.card || state.disposed) return;
+    if (!quotaCardVisible) {
+      const wasVisible = !quotaHost.hidden;
+      quotaHost.hidden = true;
+      lastQuotaRenderSig = '';
+      if (wasVisible) {
+        if (shortcutsPopoverOpen) closeModelShortcutsPopover();
+        if (typeof closeAccountsPopover === 'function') closeAccountsPopover();
+      }
+      if (typeof syncQuotaCardAccountsButton === 'function') syncQuotaCardAccountsButton();
+      return;
+    }
 
     const configs = (Array.isArray(state.modelQuotaConfigs) && state.modelQuotaConfigs.length)
       ? state.modelQuotaConfigs
@@ -9418,6 +9508,7 @@
     const info = lastRenderedEffortState || inspectHostModelSwitcherState();
     return {
       hidden: quotaHost.hidden,
+      enabled: quotaCardVisible,
       dock: quotaHost.getAttribute('data-dock'),
       minimized: quotaHost.getAttribute('data-minimized') === 'true',
       dotVisible: !qDom.dotBtn?.hidden,
@@ -17377,6 +17468,7 @@
     try { if (typeof syncCodeBlockRunButtons === 'function') syncCodeBlockRunButtons(); } catch {}
     try { if (typeof syncModelVisibilityPanels === 'function') syncModelVisibilityPanels(); } catch {}
     try { if (typeof renderConvActionSettingsUI === 'function') renderConvActionSettingsUI(); } catch {}
+    try { if (typeof renderModelQuotaSettingsUI === 'function') renderModelQuotaSettingsUI(); } catch {}
     try { if (typeof renderQuotaCycleSettingsUI === 'function') renderQuotaCycleSettingsUI(); } catch {}
     try { if (typeof renderQuotaCycleCard === 'function') renderQuotaCycleCard(); } catch {}
     try {
@@ -18599,6 +18691,7 @@
     { cardId: 'accounts-settings-card', toggleId: 'btn-collapse-accounts-settings', bodyId: 'accounts-settings-body' },
     { cardId: 'hakimi-icon-card', toggleId: 'btn-collapse-hakimi-icon', bodyId: 'hakimi-icon-body' },
     { cardId: 'conv-actions-card', toggleId: 'btn-collapse-conv-actions', bodyId: 'conv-actions-body' },
+    { cardId: 'model-quota-settings-card', toggleId: 'btn-collapse-model-quota-settings', bodyId: 'model-quota-settings-body' },
     { cardId: 'quota-share-settings-card', toggleId: 'btn-collapse-quota-share', bodyId: 'quota-share-settings-body' },
   ];
 
@@ -19492,6 +19585,7 @@
             ...(settingsRes.uiPreferences || {}),
             quotaShow5h: show5hQuota,
             quotaMinimized: userMinimized,
+            quotaCardVisible,
             quotaDisplayMode,
             hiddenModels: typeof getHiddenModelsList === 'function' ? getHiddenModelsList() : [],
             ...(typeof getConvActionPrefs === 'function' ? getConvActionPrefs() : {}),
@@ -21232,6 +21326,7 @@
   if (typeof initModelVisibility === 'function') initModelVisibility();
   if (typeof initConversationActions === 'function') initConversationActions();
   if (typeof initSideQuestionUnread === 'function') initSideQuestionUnread();
+  if (typeof renderModelQuotaSettingsUI === 'function') renderModelQuotaSettingsUI();
   if (typeof renderQuotaCycleSettingsUI === 'function') renderQuotaCycleSettingsUI();
   tick();
 })();

@@ -640,6 +640,9 @@
   let observedQuotaNav = null;
   let show5hQuota = true;
   let quotaDisplayMode = 'used';
+  let quotaCardVisible = true;
+  const mqSettingsBadgeEl = el('model-quota-settings-badge');
+  const mqSettingsToggleBtn = el('btn-toggle-model-quota-card');
   // userMinimized 记住「侧边栏展开时」的用户偏好；侧边栏收起时自动缩为左下角小圆环，重新打开侧边栏后恢复至记忆态
   let userMinimized = false;
   let collapsedTempExpanded = false;
@@ -689,6 +692,11 @@
       userMinimized = uiPrefs.quotaMinimized;
       changed = true;
     }
+    if (typeof uiPrefs.quotaCardVisible === 'boolean' && uiPrefs.quotaCardVisible !== quotaCardVisible) {
+      quotaCardVisible = uiPrefs.quotaCardVisible;
+      changed = true;
+      renderModelQuotaSettingsUI();
+    }
     if (uiPrefs.modelShortcuts && typeof uiPrefs.modelShortcuts === 'object') {
       const sanitized = sanitizeModelShortcutsConfig(uiPrefs.modelShortcuts);
       if (JSON.stringify(sanitized) !== JSON.stringify(modelShortcutsConfig)) {
@@ -706,6 +714,7 @@
       if (typeof patch.quotaShow5h === 'boolean') localStorage?.setItem('ag_quota_show_5h', patch.quotaShow5h ? '1' : '0');
       if (patch.quotaDisplayMode) localStorage?.setItem('ag_quota_display_mode', patch.quotaDisplayMode);
       if (typeof patch.quotaMinimized === 'boolean') localStorage?.setItem('ag_quota_minimized', patch.quotaMinimized ? '1' : '0');
+      if (typeof patch.quotaCardVisible === 'boolean') localStorage?.setItem('ag_quota_card_visible', patch.quotaCardVisible ? '1' : '0');
       if (patch.modelShortcuts !== undefined) {
         localStorage?.setItem('ag_model_shortcuts_v1', JSON.stringify(patch.modelShortcuts));
       }
@@ -752,6 +761,27 @@
     return show5hQuota;
   }
 
+  function renderModelQuotaSettingsUI() {
+    const visible = Boolean(quotaCardVisible);
+    if (mqSettingsToggleBtn) {
+      mqSettingsToggleBtn.setAttribute('aria-checked', String(visible));
+      mqSettingsToggleBtn.setAttribute('data-checked', String(visible));
+    }
+    if (mqSettingsBadgeEl) {
+      mqSettingsBadgeEl.textContent = t(visible ? 'settings.modelQuota.badgeShown' : 'settings.modelQuota.badgeHidden');
+      mqSettingsBadgeEl.className = `key-pill ${visible ? 'pill-muted' : 'pill-ok'}`;
+    }
+  }
+
+  function setModelQuotaCardVisibleState(nextVisible, persist = true) {
+    const target = Boolean(nextVisible);
+    quotaCardVisible = target;
+    if (persist) persistModelQuotaPrefs({ quotaCardVisible: target });
+    renderModelQuotaSettingsUI();
+    renderModelQuota(true);
+    return target;
+  }
+
   // 启动时优先从宿主持久化配置快照恢复（Antigravity 每次重启随机分配 localhost 端口，不能只靠 localStorage）
   (() => {
     const bootUi = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences) || null;
@@ -769,6 +799,11 @@
         const savedMin = localStorage?.getItem('ag_quota_minimized');
         if (savedMin === '1' || savedMin === 'true') userMinimized = true;
         else if (savedMin === '0' || savedMin === 'false') userMinimized = false;
+      }
+      if (typeof bootUi?.quotaCardVisible !== 'boolean') {
+        const savedVis = localStorage?.getItem('ag_quota_card_visible');
+        if (savedVis === '0' || savedVis === 'false') quotaCardVisible = false;
+        else if (savedVis === '1' || savedVis === 'true') quotaCardVisible = true;
       }
       if (!bootUi?.modelShortcuts) {
         const savedSc = localStorage?.getItem('ag_model_shortcuts_v1');
@@ -1303,6 +1338,7 @@
   qDom.toggle5hBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); toggleModelQuota5hState(); });
   qDom.minimizeBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); setModelQuotaMinimizedState(true); });
   qDom.dotBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); setModelQuotaMinimizedState(false); });
+  mqSettingsToggleBtn?.addEventListener('click', () => { setModelQuotaCardVisibleState(!quotaCardVisible); });
 
   const preventFocusSteal = (e) => { e?.preventDefault?.(); };
   qDom.effortPill?.addEventListener('mousedown', preventFocusSteal);
@@ -1449,11 +1485,27 @@
     }
     observeSidebarNavForQuota(nav);
     const navRect = typeof nav.getBoundingClientRect === 'function' ? nav.getBoundingClientRect() : null;
+    const isInConversationList = (node) => Boolean(
+      node?.closest?.('[data-testid="conversation-list-sidebar"]') ||
+      node?.closest?.('[data-testid="conversation-row-sidebar"]')
+    );
+    const navBottom = navRect
+      ? (Number.isFinite(navRect.bottom) ? navRect.bottom : navRect.top + navRect.height)
+      : Infinity;
     let settingsAnchor = null;
     if (typeof nav.querySelectorAll === 'function') {
+      for (const exact of nav.querySelectorAll('[data-testid="settings-button"]')) {
+        if (!exact || quotaHost.contains?.(exact) || isInConversationList(exact)) continue;
+        const r = typeof exact.getBoundingClientRect === 'function' ? exact.getBoundingClientRect() : null;
+        if (r && r.width === 0 && r.height === 0) continue;
+        settingsAnchor = exact;
+        break;
+      }
+    }
+    if (!settingsAnchor && typeof nav.querySelectorAll === 'function') {
       let bestTop = -1;
       for (const item of nav.querySelectorAll('button, a, [role="button"]')) {
-        if (!item || quotaHost.contains?.(item)) continue;
+        if (!item || quotaHost.contains?.(item) || isInConversationList(item)) continue;
         const label = String(item.getAttribute?.('aria-label') || item.getAttribute?.('title') || item.textContent || '').trim();
         const testId = String(item.getAttribute?.('data-testid') || '');
         const href = String(item.getAttribute?.('href') || '');
@@ -1461,7 +1513,7 @@
         const r = typeof item.getBoundingClientRect === 'function' ? item.getBoundingClientRect() : null;
         if (r && r.width === 0 && r.height === 0) continue;
         const topVal = r ? r.top : 1;
-        if ((!navRect || !r || r.top >= navRect.top + navRect.height * 0.45) && topVal >= bestTop) {
+        if ((!navRect || !r || (r.top >= navRect.top + navRect.height * 0.45 && r.top < navBottom)) && topVal >= bestTop) {
           bestTop = topVal;
           settingsAnchor = item;
         }
@@ -1703,6 +1755,17 @@
 
   function renderModelQuota(force = false) {
     if (!qDom.card || state.disposed) return;
+    if (!quotaCardVisible) {
+      const wasVisible = !quotaHost.hidden;
+      quotaHost.hidden = true;
+      lastQuotaRenderSig = '';
+      if (wasVisible) {
+        if (shortcutsPopoverOpen) closeModelShortcutsPopover();
+        if (typeof closeAccountsPopover === 'function') closeAccountsPopover();
+      }
+      if (typeof syncQuotaCardAccountsButton === 'function') syncQuotaCardAccountsButton();
+      return;
+    }
 
     const configs = (Array.isArray(state.modelQuotaConfigs) && state.modelQuotaConfigs.length)
       ? state.modelQuotaConfigs
@@ -1965,6 +2028,7 @@
     const info = lastRenderedEffortState || inspectHostModelSwitcherState();
     return {
       hidden: quotaHost.hidden,
+      enabled: quotaCardVisible,
       dock: quotaHost.getAttribute('data-dock'),
       minimized: quotaHost.getAttribute('data-minimized') === 'true',
       dotVisible: !qDom.dotBtn?.hidden,

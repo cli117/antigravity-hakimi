@@ -528,6 +528,28 @@
           </div>
         </div>
 
+        <!-- 5.5 模型额度卡片显示（支持彻底隐藏，含最小化圆环） -->
+        <div class="ctx-settings-card" id="model-quota-settings-card" data-collapsed="true">
+          <button id="btn-collapse-model-quota-settings" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="model-quota-settings-body">
+            <span class="ctx-settings-card-title" data-i18n="settings.modelQuota.title">📊 模型额度卡片显示</span>
+            <span class="ctx-settings-card-hdr-right">
+              <span id="model-quota-settings-badge" class="key-pill pill-muted" data-i18n="settings.modelQuota.badgeShown">显示中</span>
+              <span class="ctx-settings-card-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div id="model-quota-settings-body" class="ctx-settings-card-body" hidden>
+            <label class="ctx-toggle-row" for="btn-toggle-model-quota-card">
+              <span class="ctx-toggle-row-text">
+                <span class="ctx-toggle-row-title" data-i18n="settings.modelQuota.toggleTitle">显示模型额度卡片</span>
+                <span class="ctx-toggle-row-sub" data-i18n="settings.modelQuota.toggleSub">关闭后彻底隐藏左下角模型额度卡片（含最小化圆环），卡片内的 Effort 速切、模型快捷键弹窗入口与拼车占比行也会一并隐藏；多账号切换仍可在上方设置卡片中操作</span>
+              </span>
+              <button id="btn-toggle-model-quota-card" class="ctx-switch" type="button" role="switch" aria-checked="true" data-checked="true" data-i18n-aria="settings.modelQuota.toggleTitle">
+                <span class="ctx-switch-thumb"></span>
+              </button>
+            </label>
+          </div>
+        </div>
+
         <!-- 5.6 拼车本机占比显示开关（默认关闭，拼车用户按需开启） -->
         <div class="ctx-settings-card" id="quota-share-settings-card" data-collapsed="true">
           <button id="btn-collapse-quota-share" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="quota-share-settings-body">

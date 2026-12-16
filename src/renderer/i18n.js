@@ -1229,6 +1229,11 @@
       'settings.convActions.archiveSub': { 'zh-CN': '关闭后隐藏侧边栏会话行外露的归档图标，避免点击或悬停时误触归档', 'zh-TW': '關閉後隱藏側邊欄工作階段列外露的封存圖示，避免點擊或懸停時誤觸封存', en: 'Hide the inline Archive icon on sidebar conversation rows to avoid accidental archiving' },
       'settings.convActions.pinTitle': { 'zh-CN': '显示置顶按钮', 'zh-TW': '顯示置頂按鈕', en: 'Show Pin Button' },
       'settings.convActions.pinSub': { 'zh-CN': '关闭后隐藏侧边栏会话行外露的置顶图标，界面更清爽', 'zh-TW': '關閉後隱藏側邊欄工作階段列外露的置頂圖示，介面更清爽', en: 'Hide the inline Pin icon on sidebar conversation rows for a cleaner sidebar' },
+      'settings.modelQuota.title': { 'zh-CN': '📊 模型额度卡片显示', 'zh-TW': '📊 模型額度卡片顯示', en: '📊 Model Quota Card' },
+      'settings.modelQuota.badgeShown': { 'zh-CN': '显示中', 'zh-TW': '顯示中', en: 'Shown' },
+      'settings.modelQuota.badgeHidden': { 'zh-CN': '已隐藏', 'zh-TW': '已隱藏', en: 'Hidden' },
+      'settings.modelQuota.toggleTitle': { 'zh-CN': '显示模型额度卡片', 'zh-TW': '顯示模型額度卡片', en: 'Show Model Quota Card' },
+      'settings.modelQuota.toggleSub': { 'zh-CN': '关闭后彻底隐藏左下角模型额度卡片（含最小化圆环），卡片内的 Effort 速切、模型快捷键弹窗入口与拼车占比行也会一并隐藏；多账号切换仍可在上方设置卡片中操作', 'zh-TW': '關閉後徹底隱藏左下角模型額度卡片（含最小化圓環），卡片內的 Effort 速切、模型快捷鍵彈窗入口與拼車佔比列也會一併隱藏；多帳號切換仍可在上方設定卡片中操作', en: 'Completely hide the bottom-left model quota card (including its minimized ring). The inline Effort stepper, model shortcuts popover button, and local share row are hidden too; account switching remains available in the settings card above.' },
 
       // Side Question 完成未读提示与直达
       'sq.unread.single': { 'zh-CN': '旁路提问已完成', 'zh-TW': '旁路提問已完成', en: 'Side question finished' },

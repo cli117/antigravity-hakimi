@@ -1165,3 +1165,146 @@ test('quota forceRefresh triggers only after completed turns and enforces a 10-m
   assert.equal(quotaCalls[4].forceRefresh, true);
   assert.equal(s4.modelQuotaGroups[0].buckets[0].remainingFraction, 0.65);
 });
+
+test('sidebar docking ignores conversation-list and out-of-bounds links and prefers exact settings-button', () => {
+  const { doc, api, nav, settingsFooter } = bootQuotaRendererFixture();
+  try {
+    const navList = nav.children[1];
+    navList.setAttribute('data-testid', 'conversation-list-sidebar');
+    const virtualList = doc.createElement('div');
+    virtualList.className = 'w-full relative';
+    virtualList.rect = { left: 0, top: 40, width: 240, height: 5836, right: 240, bottom: 5876 };
+    const overscanConv = doc.createElement('a');
+    overscanConv.textContent = '设置 页面排查';
+    overscanConv.rect = { left: 8, top: 925, width: 224, height: 32, right: 232, bottom: 957 };
+    const convRow = doc.createElement('div');
+    convRow.setAttribute('data-testid', 'conversation-row-sidebar');
+    convRow.rect = { left: 0, top: 760, width: 240, height: 32, right: 240, bottom: 792 };
+    const rowLink = doc.createElement('a');
+    rowLink.textContent = 'Settings sync';
+    rowLink.rect = { left: 8, top: 762, width: 224, height: 28, right: 232, bottom: 790 };
+    convRow.appendChild(rowLink);
+    virtualList.appendChild(overscanConv);
+    virtualList.appendChild(convRow);
+    navList.appendChild(virtualList);
+
+    const belowNavLink = doc.createElement('a');
+    belowNavLink.setAttribute('href', '/settings');
+    belowNavLink.textContent = 'Settings';
+    belowNavLink.rect = { left: 8, top: 840, width: 224, height: 28, right: 232, bottom: 868 };
+    nav.appendChild(belowNavLink);
+
+    api.applyTokenHistoryPayload({
+      rawPlanStatus: {
+        modelQuotaGroups: [
+          { displayName: 'Gemini Models', buckets: [{ window: 'weekly', remainingFraction: 0.7 }] }
+        ]
+      }
+    });
+
+    const quotaHost = doc.getElementById('ag-model-quota-host');
+    assert.equal(quotaHost.hidden, false);
+    assert.equal(quotaHost.parentElement, nav);
+    assert.equal(quotaHost.nextSibling, settingsFooter);
+
+    // Exact data-testid="settings-button" wins even when another visible "Settings" link sits lower inside nav
+    const settingsBtn = settingsFooter.children[0];
+    settingsBtn.setAttribute('data-testid', 'settings-button');
+    const lowerLink = doc.createElement('a');
+    lowerLink.textContent = 'Settings docs';
+    lowerLink.rect = { left: 8, top: 790, width: 224, height: 10, right: 232, bottom: 800 };
+    nav.appendChild(lowerLink);
+
+    api.renderModelQuotaForTest(true);
+    assert.equal(quotaHost.parentElement, nav);
+    assert.equal(quotaHost.nextSibling, settingsFooter);
+  } finally {
+    api.dispose();
+  }
+});
+
+test('model quota card visibility switch hides card and dot completely, syncs trilingual badge, and persists across restarts', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakimi-quota-vis-'));
+  const samplePayload = {
+    rawPlanStatus: {
+      modelQuotaGroups: [
+        { displayName: 'Gemini Models', buckets: [{ window: 'weekly', remainingFraction: 0.5 }] }
+      ]
+    }
+  };
+  const bootFresh = (bootSettings) => bootQuotaRendererFixture({
+    bootSettings,
+    filename: 'meter-renderer-quota-vis.js',
+    contextMeterAPI: {
+      getSettings: async () => getPluginSettings({ agDir: tmpDir }),
+      saveSettings: async (p) => savePluginSettings(p, { agDir: tmpDir })
+    }
+  });
+  let api1;
+  let api2;
+  try {
+    const first = bootFresh(getPluginSettings({ agDir: tmpDir }));
+    api1 = first.api;
+    api1.applyTokenHistoryPayload(samplePayload);
+    const shadow1 = first.doc.getElementById('ag-context-meter').shadowRoot;
+    const card1 = shadow1.getElementById('model-quota-settings-card');
+    const badge1 = shadow1.getElementById('model-quota-settings-badge');
+    const toggle1 = shadow1.getElementById('btn-toggle-model-quota-card');
+    const quotaHost1 = first.doc.getElementById('ag-model-quota-host');
+
+    assert.equal(card1.getAttribute('data-collapsed'), 'true');
+    assert.equal(toggle1.getAttribute('aria-checked'), 'true');
+    assert.equal(badge1.textContent, '显示中');
+    assert.equal(quotaHost1.hidden, false);
+
+    // Even when minimized to dot, disabling hides the entire host
+    api1.setModelQuotaMinimizedForTest(true);
+    assert.equal(quotaHost1.hidden, false);
+    toggle1.click();
+    assert.equal(toggle1.getAttribute('aria-checked'), 'false');
+    assert.equal(badge1.textContent, '已隐藏');
+    assert.equal(quotaHost1.hidden, true);
+    assert.equal(api1.getModelQuotaStateForTest().enabled, false);
+
+    // Forced rerender keeps host hidden and language switches update badge
+    api1.renderModelQuotaForTest(true);
+    assert.equal(quotaHost1.hidden, true);
+    await api1.setPanelLanguage('en', { persist: false });
+    assert.equal(badge1.textContent, 'Hidden');
+    await api1.setPanelLanguage('zh-TW', { persist: false });
+    assert.equal(badge1.textContent, '已隱藏');
+
+    await new Promise(r => setTimeout(r, 20));
+    api1.dispose();
+    api1 = null;
+
+    const disk = getPluginSettings({ agDir: tmpDir });
+    assert.equal(disk.uiPreferences.quotaCardVisible, false);
+
+    // Fresh origin restores hidden state and does not dock/show host until re-enabled
+    const second = bootFresh(disk);
+    api2 = second.api;
+    api2.applyTokenHistoryPayload(samplePayload);
+    const shadow2 = second.doc.getElementById('ag-context-meter').shadowRoot;
+    const toggle2 = shadow2.getElementById('btn-toggle-model-quota-card');
+    const badge2 = shadow2.getElementById('model-quota-settings-badge');
+    assert.equal(toggle2.getAttribute('aria-checked'), 'false');
+    assert.equal(badge2.textContent, '已隐藏');
+    assert.equal(second.doc.getElementById('ag-model-quota-host'), null);
+
+    toggle2.click();
+    const quotaHost2 = second.doc.getElementById('ag-model-quota-host');
+    assert.ok(quotaHost2);
+    assert.equal(quotaHost2.hidden, false);
+    assert.equal(quotaHost2.parentElement, second.nav);
+    assert.equal(quotaHost2.nextSibling, second.settingsFooter);
+    assert.equal(toggle2.getAttribute('aria-checked'), 'true');
+    assert.equal(badge2.textContent, '显示中');
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(getPluginSettings({ agDir: tmpDir }).uiPreferences.quotaCardVisible, true);
+  } finally {
+    api1?.dispose();
+    api2?.dispose();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

@@ -1504,6 +1504,7 @@
             ...(settingsRes.uiPreferences || {}),
             quotaShow5h: show5hQuota,
             quotaMinimized: userMinimized,
+            quotaCardVisible,
             quotaDisplayMode,
             hiddenModels: typeof getHiddenModelsList === 'function' ? getHiddenModelsList() : [],
             ...(typeof getConvActionPrefs === 'function' ? getConvActionPrefs() : {}),
@@ -2510,6 +2511,7 @@
   if (typeof initModelVisibility === 'function') initModelVisibility();
   if (typeof initConversationActions === 'function') initConversationActions();
   if (typeof initSideQuestionUnread === 'function') initSideQuestionUnread();
+  if (typeof renderModelQuotaSettingsUI === 'function') renderModelQuotaSettingsUI();
   if (typeof renderQuotaCycleSettingsUI === 'function') renderQuotaCycleSettingsUI();
   tick();
 })();
