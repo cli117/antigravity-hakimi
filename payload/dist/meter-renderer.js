@@ -3274,9 +3274,9 @@
     'settings.clientLang.title': { 'zh-CN': '🖥️ 客户端界面语言（Antigravity 本身）', 'zh-TW': '🖥️ 用戶端介面語言（Antigravity 本身）', en: '🖥️ Client UI Language (Antigravity)' },
     'settings.clientLang.aria': { 'zh-CN': '客户端界面语言', 'zh-TW': '用戶端介面語言', en: 'Client UI language' },
     'settings.clientLang.statusLabel': { 'zh-CN': '客户端当前语言与生效方式', 'zh-TW': '用戶端目前語言與生效方式', en: 'Client language status & apply behavior' },
-    'settings.clientLang.licenseNote': { 'zh-CN': '说明：此设置控制 Antigravity 客户端本身，与上方插件面板语言相互独立。切换客户端语言需重新安装/重启客户端后生效。由于上游客户端繁體中文词典（qqxpee/antigravity2-cn）未声明开源许可证，暂未内置客户端繁體中文选项。', 'zh-TW': '說明：此設定控制 Antigravity 用戶端本身，與上方外掛面板語言相互獨立。切換用戶端語言需重新安裝／重新啟動用戶端後生效。由於上游用戶端繁體中文詞典（qqxpee/antigravity2-cn）未聲明開源授權，暫未內建用戶端繁體中文選項。', en: 'Note: Controls Antigravity itself, independent from Panel Language. Changing client language requires reinstalling/restarting Antigravity. Traditional Chinese client dicts (upstream qqxpee/antigravity2-cn) have no declared license and are not bundled.' },
+    'settings.clientLang.licenseNote': { 'zh-CN': '说明：此设置控制本机 Antigravity 客户端界面（启用内置官方简体中文语言包），与上方插件面板语言相互独立。切换后需重启或刷新客户端生效；Remote SSH 窗口不受此设置影响。', 'zh-TW': '說明：此設定控制本機 Antigravity 用戶端介面（啟用內建官方簡體中文語言包），與上方外掛面板語言相互獨立。切換後需重新啟動或重新整理用戶端生效；Remote SSH 視窗不受此設定影響。', en: 'Note: Controls the local Antigravity client UI using the bundled official zh-CN locale pack, independent from Panel Language. Restart or reload to apply; Remote SSH windows are not affected.' },
     'settings.clientLang.sourceLabel': { 'zh-CN': '汉化方案来源：', 'zh-TW': '中文化方案來源：', en: 'Localization source:' },
-    'settings.clientLang.sourceValue': { 'zh-CN': 'AntigravityChinese (开源社区贡献)', 'zh-TW': 'AntigravityChinese（開源社群貢獻）', en: 'AntigravityChinese (Community)' },
+    'settings.clientLang.sourceValue': { 'zh-CN': 'Antigravity 官方内置语言包', 'zh-TW': 'Antigravity 官方內建語言包', en: 'Antigravity built-in locale pack' },
     'settings.colors.title': { 'zh-CN': '🎨 指标与背景颜色自定义（默认跟随主题）', 'zh-TW': '🎨 指標與背景顏色自訂（預設跟隨主題）', en: '🎨 Metric & Background Colors (Follow Theme)' },
     'settings.colors.panelBg': { 'zh-CN': '面板与菜单统一背景色（0级跟随 / 自定义）', 'zh-TW': '面板與選單統一背景色（0 級跟隨 / 自訂）', en: 'Panel & menu background (Auto / Custom)' },
     'settings.colors.ringUsed': { 'zh-CN': '圆环已用部分', 'zh-TW': '圓環已用部分', en: 'Ring used' },
@@ -3358,16 +3358,16 @@
     'mod.zh.errDetect': { 'zh-CN': '检测汉化状态异常: {err}', 'zh-TW': '偵測中文化狀態異常: {err}', en: 'Error detecting client language status: {err}' },
     'mod.zh.badgeRestartEn': { 'zh-CN': '⏳ 需重启恢复英文', 'zh-TW': '⏳ 需重啟恢復英文', en: '⏳ Restart for English' },
     'mod.zh.badgeOffReady': { 'zh-CN': '⚪ 已关闭 (官方英文)', 'zh-TW': '⚪ 已關閉 (官方英文)', en: '⚪ English (Active)' },
-    'mod.zh.badgeNotInstalled': { 'zh-CN': '⚪ 官方英文 (未注入汉化)', 'zh-TW': '⚪ 官方英文 (未注入中文化)', en: '⚪ English (Default)' },
-    'mod.zh.badgeActive': { 'zh-CN': '🟢 已翻译生效', 'zh-TW': '🟢 已翻譯生效', en: '🟢 zh-CN Active' },
-    'mod.zh.badgeNotInjected': { 'zh-CN': '⚠️ 磁盘未注入', 'zh-TW': '⚠️ 磁碟未注入', en: '⚠️ Not Injected' },
+    'mod.zh.badgeNotInstalled': { 'zh-CN': '⚪ 官方英文 (未就绪)', 'zh-TW': '⚪ 官方英文 (未就緒)', en: '⚪ English (Default)' },
+    'mod.zh.badgeActive': { 'zh-CN': '🟢 已生效', 'zh-TW': '🟢 已生效', en: '🟢 zh-CN Active' },
+    'mod.zh.badgeNotInjected': { 'zh-CN': '⚠️ 钩子缺失', 'zh-TW': '⚠️ 鉤子缺失', en: '⚠️ Not Ready' },
     'mod.zh.badgePendingRestart': { 'zh-CN': '⏳ 待重启客户端生效', 'zh-TW': '⏳ 待重啟用戶端生效', en: '⏳ Restart Required' },
-    'mod.zh.descRestartEn': { 'zh-CN': '已切换为官方英文；当前界面仍保留已加载的中文 DOM 缓存，需完全退出并重新打开 Antigravity 客户端后彻底生效。', 'zh-TW': '已切換為官方英文；目前介面仍保留已載入的中文 DOM 快取，需完全結束並重新開啟 Antigravity 用戶端後徹底生效。', en: 'Switched to English; current UI still retains loaded Chinese DOM cache. Fully quit and reopen Antigravity to apply.' },
-    'mod.zh.descOffReady': { 'zh-CN': '客户端当前保持官方原生英文（磁盘已具备简体中文资源与配置门禁，切换为简体中文并重启即可生效）。', 'zh-TW': '用戶端目前保持官方原生英文（磁碟已具備簡體中文資源與設定門禁，切換為簡體中文並重啟即可生效）。', en: 'Client is running native English (zh-CN resources are staged on disk; switch to zh-CN and restart to apply).' },
-    'mod.zh.descOffNotInstalled': { 'zh-CN': '客户端汉化处于未安装状态，保持官方原生英文界面。', 'zh-TW': '用戶端中文化處於未安裝狀態，保持官方原生英文介面。', en: 'Client localization is not installed; running native English.' },
-    'mod.zh.descActive': { 'zh-CN': '客户端简体中文运行中：DOM 监听器正常工作，左侧边栏与核心菜单已翻译。', 'zh-TW': '用戶端簡體中文執行中：DOM 監聽器正常運作，左側邊欄與核心選單已翻譯。', en: 'Client zh-CN localization is active.' },
-    'mod.zh.descNeedInject': { 'zh-CN': '配置已开启简体中文，但当前磁盘 ASAR 未注入汉化资源；请重新运行 bash ./build-hakimi.sh 重建 哈基米.app。', 'zh-TW': '設定已開啟簡體中文，但目前磁碟 ASAR 未注入中文化資源；請重新執行 bash ./build-hakimi.sh 重建 哈基米.app。', en: 'zh-CN is enabled in config, but ASAR lacks localization injection. Rebuild with: bash ./build-hakimi.sh' },
-    'mod.zh.descPendingRestart': { 'zh-CN': '简体中文代码已注入且配置已开启；需完全退出并重新打开 Antigravity 客户端加载生效。', 'zh-TW': '簡體中文程式碼已注入且設定已開啟；需完全結束並重新開啟 Antigravity 用戶端載入生效。', en: 'zh-CN localization is injected and enabled; quit and reopen Antigravity to take effect.' },
+    'mod.zh.descRestartEn': { 'zh-CN': '已切换为官方英文；当前窗口仍使用已加载的中文语言包，重启或刷新客户端后生效。', 'zh-TW': '已切換為官方英文；目前視窗仍使用已載入的中文語言包，重新啟動或重新整理用戶端後生效。', en: 'Switched to English; current window still uses the loaded zh-CN pack. Restart or reload to apply.' },
+    'mod.zh.descOffReady': { 'zh-CN': '客户端当前保持官方原生英文（切换为简体中文并重启或刷新即可加载官方内置语言包）。', 'zh-TW': '用戶端目前保持官方原生英文（切換為簡體中文並重新啟動或重新整理即可載入官方內建語言包）。', en: 'Client is running native English (switch to zh-CN and restart or reload to load the built-in official pack).' },
+    'mod.zh.descOffNotInstalled': { 'zh-CN': '客户端语言切换钩子未就绪，保持官方原生英文界面。', 'zh-TW': '用戶端語言切換鉤子未就緒，保持官方原生英文介面。', en: 'Client locale hook is not ready; running native English.' },
+    'mod.zh.descActive': { 'zh-CN': '客户端简体中文运行中：已加载 Antigravity 官方内置简体中文语言包。', 'zh-TW': '用戶端簡體中文執行中：已載入 Antigravity 官方內建簡體中文語言包。', en: 'Client zh-CN localization is active using the built-in official locale pack.' },
+    'mod.zh.descNeedInject': { 'zh-CN': '配置已开启简体中文，但当前磁盘 ASAR 缺少官方语言包切换钩子；请重新运行 bash ./build-hakimi.sh 重建 哈基米.app。', 'zh-TW': '設定已開啟簡體中文，但目前磁碟 ASAR 缺少官方語言包切換鉤子；請重新執行 bash ./build-hakimi.sh 重建 哈基米.app。', en: 'zh-CN is enabled in config, but ASAR lacks the official locale hook. Rebuild with: bash ./build-hakimi.sh' },
+    'mod.zh.descPendingRestart': { 'zh-CN': '简体中文配置已开启；重启或刷新客户端后加载官方内置语言包（需 Antigravity 2.41.1+）。', 'zh-TW': '簡體中文設定已開啟；重新啟動或重新整理用戶端後載入官方內建語言包（需 Antigravity 2.41.1+）。', en: 'zh-CN is enabled; restart or reload Antigravity to load the built-in official locale pack (requires Antigravity 2.41.1+).' },
     'mod.zh.btnDisable': { 'zh-CN': '切换为官方英文 (需重启)', 'zh-TW': '切換為官方英文 (需重啟)', en: 'Switch to English (Restart)' },
     'mod.zh.btnEnable': { 'zh-CN': '切换为简体中文 (需重启)', 'zh-TW': '切換為簡體中文 (需重啟)', en: 'Switch to 简体中文 (Restart)' },
     'mod.zh.toggleFail': { 'zh-CN': '切换客户端语言失败', 'zh-TW': '切換用戶端語言失敗', en: 'Failed to switch client language' },
@@ -17546,14 +17546,18 @@
     });
   }
 
-  // 模块 2: 客户端界面汉化 (AntigravityChinese)
+  // 模块 2: 客户端界面汉化 (官方语言包)
   // -------------------------------------------------------------
+  const clientLangCard = el('client-lang-card');
   const btnToggleChinese = el('btn-toggle-chinese');
   const chineseDrawerBody = el('chinese-drawer-body');
   const chineseDrawerArrow = el('chinese-drawer-arrow');
   const chineseBadge = el('chinese-badge');
   const chineseStatusDesc = el('chinese-status-desc');
   const btnToggleChineseModule = el('btn-toggle-chinese-module');
+  if (clientLangCard && typeof getRemoteSshMeta === 'function') {
+    clientLangCard.hidden = Boolean(getRemoteSshMeta());
+  }
 
   let isChineseExpanded = false;
   let currentChineseEnabled = false;
@@ -17600,6 +17604,9 @@
   }
 
   async function refreshModulesDisplay() {
+    if (clientLangCard && typeof getRemoteSshMeta === 'function') {
+      clientLangCard.hidden = Boolean(getRemoteSshMeta());
+    }
     try {
       const res = await invokeModulesApi('status');
       if (!res || !res.ok || !res.data) {
@@ -17620,10 +17627,11 @@
       currentChineseEnabled = Boolean(cfg.modules?.chinese?.enabled);
       // 判定宿主界面是否已翻译：定向检查系统导航、活动栏、菜单及操作按钮等固有系统壳层（排除用户消息内容区域）
       const isDomTranslated = (() => {
-        if (typeof window.__AGY_I18N_DATA__ !== 'undefined' || typeof window.__AGY_TRANSLATE_EL__ !== 'undefined') {
-          return true;
-        }
         try {
+          const docLang = String(document.documentElement?.lang || '').trim().toLowerCase();
+          if (docLang === 'zh' || docLang.startsWith('zh-')) {
+            return true;
+          }
           const systemContainers = document.querySelectorAll(
             "div[role='navigation'], nav, header, [role='banner'], aside, [data-testid*='sidebar'], [data-testid*='navigation'], [class*='@container/titlebar'], .monaco-workbench, .activitybar"
           );

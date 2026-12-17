@@ -27,7 +27,7 @@
 5. **严禁修改提示词或注入任何外发请求拦截钩子**
    - 任何与官方默认不一致的 Prompt（主 Agent System Prompt、子代理提示词、工具定义、标题生成提示词）以及对发往后端请求载荷的拦截改写均存在高账号风控风险。
    - **绝对禁止**在 `language_server`、`agy` CLI 二进制、`app.asar` 主进程/预加载脚本或渲染层中修改提示词字符串，或挂接 `fetch` / `WebSocket` / `XMLHttpRequest` / `__JETSKI_LS_CLIENT_DECORATOR__` 外发请求拦截器（`test/asar-and-pruning.test.js` 对此有强制单测校验）。
-   - 桌面端汉化运行时（`payload/dist/i18n/i18n-runtime.js`）与 Markdown `remark-gfm` 单波浪线修复预加载钩子（`buildMarkdownMainWorldPatchScript`）必须严格限定于本地 Electron 界面渲染，不得触碰提示词或外发网络请求。
+   - 桌面端官方语言包重定向（`payload/dist/meter-main.js` 中的 `configureOfficialLocaleSession`，仅限本机 `session.defaultSession` 回环 `/i18n/en.json`）与 Markdown `remark-gfm` 单波浪线修复预加载钩子（`buildMarkdownMainWorldPatchScript`）必须严格限定于本地 Electron 界面渲染，不得触碰提示词、Remote SSH 会话或外发网络请求。
 6. **自定义网络代理**
    - `hakimi-network.js` 在官方主入口执行前加载已保存的代理配置，设置后台环境变量和本机 Electron session；配置页保存后由用户选择重启。关闭时恢复外部原始环境，Remote SSH 窗口不修改本机配置及独立 SSH session。旧免 TUN 模块及其裁剪符号继续保持移除。
 7. **禁止多份复制地区解锁核心与无限堆叠老版本兼容**
@@ -77,7 +77,7 @@ npm run unlock:cli
 - `scripts/`：
   - `build-renderer.js`：将 `src/renderer/` 各源文件拼装编译为 `payload/dist/meter-renderer.js`。
   - `sync-python-patchers.js`：将单一来源的 `payload/dist/region-unlock-core.py` 同步到独立单文件脚本 `unlock/agy-cli/agy-patch.py` 与 `linux/hakimi-linux.py`（支持 `--check` 漂移检查）。
-  - `pack-hakimi-asar.js` / `replace-asar-icon.js`：委托 `payload/dist/hakimi-asar-packer.js` 解包官方 `app.asar`、清理遗留注入、写入 4 处 `dist/utils.js` 钩子、`dist/preload.js`（含 Context Meter、Markdown `remark-gfm` `singleTilde: false` 修复与简体中文注入）、Remote SSH 钩子（`dist/remote/bootstrapScript.js`、`dist/remote/remoteManager.js`）及 `dist/updater.js` 模块边界接管包装，支持替换内置 `icon.png`，并输出 Header SHA-256。
+  - `pack-hakimi-asar.js` / `replace-asar-icon.js`：委托 `payload/dist/hakimi-asar-packer.js` 解包官方 `app.asar`、清理遗留注入、写入 4 处 `dist/utils.js` 钩子、`dist/preload.js`（含 Context Meter 与 Markdown `remark-gfm` `singleTilde: false` 修复）、Remote SSH 钩子（`dist/remote/bootstrapScript.js`、`dist/remote/remoteManager.js`）及 `dist/updater.js` 模块边界接管包装，支持替换内置 `icon.png`，并输出 Header SHA-256。
   - `build-macos-icon.js`：本地图片转换为 macOS `.icns` 与 `512x512` Dock PNG（默认按透明边缘自适应裁剪 + 圆角遮罩）。
   - `region-unlock.js` / `cli-unlock.js` / `doctor.js`：账号地区解锁 CLI、`agy` CLI 地区解锁 CLI、只读健康诊断工具（含 `hakimi_updater` 与语义化 `hakimiAhead` 版本同步核查）。
   - `lib/target-app-lifecycle.sh`：`build-hakimi.sh` 与 `set-hakimi-icon.sh` 共用的目标 `.app` 进程探测与零存活退出屏障。
@@ -100,7 +100,6 @@ npm run unlock:cli
   - `meter-account-switcher.js`：macOS 钥匙串多账号冷切换编排器（仅元数据探测 Vault 存在性、`keychainLiveMismatch` 错配检测与活动账号档位同步、`agy` CLI 并发拦截、释放并拉起独立 helper、账号快照保存/改名/删除）。
   - `meter-main.js` / `meter-shell-runner.js` / `meter-file-actions.js` / `local-api.js` / `meter-collector.js` / `meter-core.js` / `meter-storage.js`：主进程 IPC（严格区分本机与 SSH 窗口，含 `context-meter:session-metadata` 本机/SSH 统一会话元数据轮询路由、本机 Shell 代码块流式执行/会话工作区 `cwd` 解析与独立终端脱离启动、本地文件路径解析/Finder 定位/macOS 应用探测与行号跳转打开/文件剪贴板复制，以及 `context-meter:quota-cycle-*` 按本机/已识别远端账号作用域隔离的周期配置/重置/校准路由）、本地 API、Token 历史（`TOKEN_HISTORY_CACHE_TTL_MS = 60000`、归档 `size+mtime` 缓存、远端实时调用补位合并与 `quotaCycleSummary` 聚合）与模型额度采集、套餐解析（按 `userTier.id` 区分 `Google AI Ultra 5x` / `20x`）、纯 Token 统计分析与历史存储。
   - `meter-quota-cycle.js`：拼车本机主周期重置追踪与占比归因引擎，筛选 `weekly` 等非 `5h` 主配额窗口，识别自然到期、`resetTime` 跳变（`> 10 min`）与官方突发回满（`remainingFraction` 上升 `>= 0.10` 或自 `<= 0.95` 回升至 `>= 0.995`）重置，按本机待结算加权 Token 归因官方降幅，持久化 `~/.gemini/antigravity/quota_cycles_v1.json`（保留近 5 轮归档），并提供百分比校准、预警评估与极简复制格式化。
-  - `i18n/i18n-runtime.js` & `i18n/zh-CN.json`：桌面端界面全量简体中文运行时（仅作用于本地 Electron DOM，支持简体中文 / 英文切换）。
 - `src/renderer/`：Context Meter 悬浮胶囊、顶栏布局与 `/compact` / `#btn-topbar-upgrade` 按钮、Shell 代码块一键 `▶ 运行` 按钮与内嵌输出抽屉（`code-block-runner.js`）、本地文件路径右键定位与「打开方式 ▸」菜单（`file-context-menu.js`）、原生模型下拉显示/隐藏管理（`model-visibility.js`）、侧边栏会话快捷按钮（归档 / 置顶）纯 CSS 显示控制（`conversation-actions.js`）、拼车本机周期占比卡片与默认关闭开关（`quota-cycle.js`）、左下角模型额度/Effort/快捷键卡片、多账号冷切换浮层与未登录兜底胶囊、速率对比、纯 Token 热力图与设置面板源码（`template.html`、`styles.css`、`i18n.js`、`colors.js`、`topbar-layout.js`、`dropdown.js`、`model-switcher.js`、`model-quota.js`、`account-switcher.js`、`code-block-runner.js`、`file-context-menu.js`、`model-visibility.js`、`conversation-actions.js`、`quota-cycle.js`、`speed-panel.js`、`settings-panel.js`、`heatmap.js`、`main.js`）。
 - `test/`：
   - `code-block-runner.test.js`：会话工作区 `cwd` 解析、重启宿主命令独立终端分流、相对路径脚本流式执行与进程组终止、`meter-main` 本地/SSH 窗口守卫，以及宿主 `div.code-block` 与 `<pre>` 渲染层挂载、幂等无 DOM 抖动和 `dispose` 清理测试。

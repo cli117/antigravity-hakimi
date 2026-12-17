@@ -27,7 +27,6 @@ const {
   generateWindowTabsAttachUtilsCode,
   generateMeterPreloadCode,
   generateMarkdownPreloadCode,
-  generateChinesePreloadCode,
   generateUpdaterWrapperSource,
   isUpdaterWrappedSource,
   cleanMainNetworkSource,
@@ -82,8 +81,6 @@ const PAYLOAD_FILES = [
   'modular-installer.js',
   'modules-config.js',
   'region-unlock-core.py',
-  path.join('i18n', 'zh-CN.json'),
-  path.join('i18n', 'i18n-runtime.js'),
 ];
 
 function replaceUniqueExact(source, search, replacement, label) {
@@ -286,16 +283,9 @@ function packHakimiAsar(rawOpts = {}) {
     }
     const rawPreload = fs.readFileSync(preloadPath, 'utf8');
     let preload = cleanPreloadSource(rawPreload);
-    const dictContent = fs.readFileSync(path.join(payloadDistDir, 'i18n', 'zh-CN.json'), 'utf8');
-    const parsedDict = JSON.parse(dictContent);
-    if (!parsedDict || typeof parsedDict !== 'object' || !parsedDict.exact || Object.keys(parsedDict.exact).length === 0) {
-      throw new Error('i18n/zh-CN.json is empty or missing exact dictionary entries');
-    }
-    const runtimeContent = fs.readFileSync(path.join(payloadDistDir, 'i18n', 'i18n-runtime.js'), 'utf8');
     preload +=
       generateMeterPreloadCode() +
-      generateMarkdownPreloadCode() +
-      generateChinesePreloadCode(dictContent, runtimeContent);
+      generateMarkdownPreloadCode();
 
     if (!validateSyntax(preload, 'dist/preload.js')) {
       throw new Error('Syntax validation failed for injected dist/preload.js');

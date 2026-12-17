@@ -179,168 +179,6 @@ test('assertNotOfficialAntigravityApp blocks official Antigravity.app, .orig, an
   }
 });
 
-function createMockElement(tagName, attrs = {}, className = '') {
-  const el = {
-    nodeType: 1,
-    tagName: String(tagName || 'DIV').toUpperCase(),
-    attributes: { ...attrs },
-    className,
-    style: {},
-    childNodes: [],
-    parentNode: null,
-    parentElement: null,
-    nextSibling: null,
-    get firstChild() {
-      return this.childNodes[0] || null;
-    },
-    getAttribute(k) {
-      return Object.prototype.hasOwnProperty.call(this.attributes, k) ? this.attributes[k] : null;
-    },
-    setAttribute(k, v) {
-      this.attributes[k] = String(v);
-    },
-    hasAttribute(k) {
-      return Object.prototype.hasOwnProperty.call(this.attributes, k);
-    },
-    appendChild(child) {
-      const prev = this.childNodes[this.childNodes.length - 1] || null;
-      if (prev) prev.nextSibling = child;
-      child.parentNode = this;
-      child.parentElement = this;
-      child.nextSibling = null;
-      this.childNodes.push(child);
-      return child;
-    },
-    matches(selector) {
-      const parts = String(selector || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      for (const p of parts) {
-        if (/^[a-z0-9]+$/i.test(p) && this.tagName === p.toUpperCase()) return true;
-        if (p.startsWith('#') && this.id === p.slice(1)) return true;
-        if (p.startsWith('.') && this.className.split(/\s+/).includes(p.slice(1))) return true;
-        const eqAttr = p.match(/^\[([a-z0-9_-]+)="([^"]*)"\]$/i);
-        if (eqAttr && this.getAttribute(eqAttr[1]) === eqAttr[2]) return true;
-        const subClass = p.match(/^\[class\*="([^"]*)"\]$/i);
-        if (subClass && this.className.toLowerCase().includes(subClass[1].toLowerCase())) return true;
-      }
-      return false;
-    },
-    closest(selector) {
-      let cur = this;
-      while (cur && cur.nodeType === 1) {
-        if (cur.matches(selector)) return cur;
-        cur = cur.parentElement;
-      }
-      return null;
-    },
-    querySelector() {
-      return null;
-    },
-    querySelectorAll() {
-      return [];
-    },
-  };
-  return el;
-}
-
-function createMockTextNode(value) {
-  return {
-    nodeType: 3,
-    nodeValue: value,
-    parentNode: null,
-    parentElement: null,
-    nextSibling: null,
-    previousSibling: null,
-  };
-}
-
-test('i18n-runtime translates desktop UI labels without touching chat prose or code blocks', () => {
-  const runtimeCode = fs.readFileSync(path.join(ROOT, 'payload', 'dist', 'i18n', 'i18n-runtime.js'), 'utf8');
-
-  const rootEl = createMockElement('HTML');
-  const bodyEl = createMockElement('BODY');
-  const navBtn = createMockElement('BUTTON', {}, 'sidebar-btn');
-  const navText = createMockTextNode('Settings');
-  navBtn.appendChild(navText);
-
-  const codeEl = createMockElement('CODE', {}, '');
-  const codeText = createMockTextNode('Settings');
-  codeEl.appendChild(codeText);
-
-  bodyEl.appendChild(navBtn);
-  bodyEl.appendChild(codeEl);
-  rootEl.appendChild(bodyEl);
-
-  const doc = {
-    documentElement: rootEl,
-    body: bodyEl,
-    readyState: 'complete',
-    _title: 'Antigravity',
-    addEventListener() {},
-    querySelectorAll() {
-      return [];
-    },
-  };
-  function FakeDocument() {}
-  Object.defineProperty(FakeDocument.prototype, 'title', {
-    configurable: true,
-    enumerable: true,
-    get() {
-      return this._title;
-    },
-    set(v) {
-      this._title = String(v);
-    },
-  });
-  Object.setPrototypeOf(doc, FakeDocument.prototype);
-
-  class FakeMutationObserver {
-    observe() {}
-    disconnect() {}
-  }
-
-  const sandbox = {
-    document: doc,
-    Document: FakeDocument,
-    MutationObserver: FakeMutationObserver,
-    Set,
-    Map,
-    RegExp,
-    Object,
-    String,
-    Array,
-    Date,
-    setInterval() {
-      return 1;
-    },
-    clearInterval() {},
-    setTimeout() {
-      return 1;
-    },
-    clearTimeout() {},
-    requestAnimationFrame(cb) {
-      cb();
-      return 1;
-    },
-    console,
-    __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN' },
-    __AGY_I18N_DATA__: { exact: { Settings: '设置' }, patterns: [], rules: [] },
-  };
-  sandbox.window = sandbox;
-  sandbox.globalThis = sandbox;
-
-  vm.runInNewContext(runtimeCode, sandbox, { filename: 'i18n-runtime.js' });
-
-  assert.equal(navText.nodeValue, '设置');
-  assert.equal(codeText.nodeValue, 'Settings', 'Code elements must never be mutated by i18n runtime');
-  assert.doesNotThrow(() => {
-    doc.title = 'Session - Antigravity';
-  }, 'Setting document.title must not throw after i18n-runtime initializes');
-  assert.equal(doc.title, 'Session - Antigravity');
-});
-
 test('computeAsarHeaderSha256 matches official Info.plist ElectronAsarIntegrity hash when official app is installed', () => {
   const officialAsar = '/Applications/Antigravity.app/Contents/Resources/app.asar';
   const officialPlist = '/Applications/Antigravity.app/Contents/Info.plist';
@@ -440,6 +278,14 @@ test('asar-engine and packHakimiAsar preserve file-only unpacked/executable meta
     assert.equal(res.inspect.meterReady, true);
     assert.equal(res.inspect.chineseReady, true);
     assert.equal(res.inspect.chineseStatus, 'ready');
+    const packedEntries = asarEngine.builtinAsar.listPackage(destAsar);
+    assert.equal(packedEntries.includes('/dist/i18n/zh-CN.json'), false);
+    assert.equal(packedEntries.includes('/dist/i18n/i18n-runtime.js'), false);
+    const packedPreload = asarEngine.builtinAsar.extractFile(destAsar, 'dist/preload.js').toString('utf8');
+    assert.equal(packedPreload.includes('Antigravity Chinese Localization Injection'), false);
+    const cleanInspect = require(path.join(ROOT, 'payload', 'dist', 'modules-config.js')).inspectDiskModules(srcAsar);
+    assert.equal(cleanInspect.chinese, false);
+    assert.equal(cleanInspect.chineseReady, false);
 
     const mainCode = asarEngine.builtinAsar.extractFile(destAsar, 'dist/main.js').toString();
     const context = { process: { env: {} } };
@@ -1303,465 +1149,134 @@ test('v2.34.0+ dist/utils.js loadHubWindowUrl anchor and authBootstrap CSRF reso
   );
 });
 
-test('i18n engine & zh-CN.json cover v2.34.0 UI, Unicode/case normalization, terminal-card boundary, and dynamic attributes', () => {
-  const dictPath = path.join(ROOT, 'payload', 'dist', 'i18n', 'zh-CN.json');
-  const runtimePath = path.join(ROOT, 'payload', 'dist', 'i18n', 'i18n-runtime.js');
-  const dict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
-  const runtimeCode = fs.readFileSync(runtimePath, 'utf8');
-  const { createI18nEngine } = require(runtimePath);
+test('official locale redirect rewrites loopback /i18n/en.json to zh-CN.json with probe caching and fail-open guards', async () => {
+  const meterMain = require(path.join(ROOT, 'payload', 'dist', 'meter-main.js'));
+  meterMain.clearRuntimeCaches();
 
-  // Every pattern regex in zh-CN.json must compile cleanly
-  assert.ok(Array.isArray(dict.patterns) && dict.patterns.length >= 500);
-  for (const p of dict.patterns) {
-    assert.doesNotThrow(() => new RegExp(p.regex), `Invalid i18n regex: ${p.regex}`);
-  }
-
-  const engine = createI18nEngine(dict);
-
-  // Unicode ellipsis & curly quote normalization
-  assert.equal(engine.translate('Updating…'), '正在更新...');
-  assert.equal(engine.translate('This site can’t be reached'), '无法访问此网站');
-  assert.equal(engine.translate('“foo” isn’t a valid folder name.'), '“foo”不是有效的文件夹名称。');
-  assert.equal(engine.translate('Retrying transcription (attempt 2)…'), '正在重试音频转录（第 2 次）…');
-
-  // Case-insensitive fallback for multi-word / capitalized UI strings while keeping short acronyms untouched
-  assert.equal(engine.translate('CLOSE PANEL'), '关闭面板');
-  assert.equal(engine.translate('voice speed'), '语速');
-  assert.equal(engine.translate('OK'), null);
-
-  // Key v2.34.0 exact & dynamic UI strings
-  assert.equal(engine.translate('Orchestrator'), '编排器');
-  assert.equal(engine.translate('Side Question'), '旁路提问');
-  assert.equal(engine.translate('Connectors'), '连接器');
-  assert.equal(engine.translate('Customize Sidebar'), '自定义侧边栏');
-  assert.equal(engine.translate('Plan, 2 of 5 steps done'), '计划：已完成 2 / 5 步');
-  assert.equal(engine.translate('Open Subagent: Codebase Researcher'), '打开子智能体：Codebase Researcher');
-  assert.equal(engine.translate('Show 3 more subagents'), '显示其余 3 个子智能体');
-  assert.equal(engine.translate('Working directory: /tmp/demo'), '工作目录：/tmp/demo');
-  assert.equal(engine.translate('12 lines added, 4 lines removed'), '新增 12 行，删除 4 行');
-  assert.equal(engine.translate('Show more (8)'), '显示更多 (8)');
-  assert.equal(engine.translate('Close (Escape)'), '关闭 (Escape)');
-
-  // DOM boundary check: group/terminal-card must be translated, while exact .terminal / .token stay untouched
-  const rootEl = createMockElement('HTML');
-  const bodyEl = createMockElement('BODY');
-
-  const terminalCard = createMockElement('DIV', {}, 'group/terminal-card mt-0.5 flex');
-  const cardLabel = createMockElement('SPAN', { title: 'Working directory' }, 'text-xs');
-  const cardText = createMockTextNode('Working directory: /tmp/demo');
-  cardLabel.appendChild(cardText);
-  terminalCard.appendChild(cardLabel);
-
-  const rawTerminal = createMockElement('DIV', {}, 'terminal xterm-rows');
-  const rawTermText = createMockTextNode('Working directory: /tmp/demo');
-  rawTerminal.appendChild(rawTermText);
-
-  const prismToken = createMockElement('SPAN', {}, 'token keyword');
-  const prismText = createMockTextNode('Orchestrator');
-  prismToken.appendChild(prismText);
-
-  const popoverEl = createMockElement('DIV', { 'data-popover-popup': '' }, '');
-  const listboxEl = createMockElement('DIV', { role: 'listbox' }, '');
-
-  bodyEl.appendChild(terminalCard);
-  bodyEl.appendChild(rawTerminal);
-  bodyEl.appendChild(prismToken);
-  bodyEl.appendChild(popoverEl);
-  bodyEl.appendChild(listboxEl);
-  rootEl.appendChild(bodyEl);
-
-  let observerOpts = null;
-  let observerCb = null;
-  class CapturingMutationObserver {
-    constructor(cb) {
-      observerCb = cb;
-    }
-    observe(_target, opts) {
-      observerOpts = opts;
-    }
-    disconnect() {}
-  }
-
-  const doc = {
-    documentElement: rootEl,
-    body: bodyEl,
-    readyState: 'complete',
-    title: 'Antigravity',
-    addEventListener() {},
-    querySelectorAll() {
-      return [];
-    },
-  };
-
-  const sandbox = {
-    document: doc,
-    Document: function FakeDocument() {},
-    MutationObserver: CapturingMutationObserver,
-    Set,
-    Map,
-    RegExp,
-    Object,
-    String,
-    Array,
-    Date,
-    setInterval() {
-      return 1;
-    },
-    clearInterval() {},
-    setTimeout() {
-      return 1;
-    },
-    clearTimeout() {},
-    requestAnimationFrame(cb) {
-      cb();
-      return 1;
-    },
-    console,
-    __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN' },
-    __AGY_I18N_DATA__: dict,
-  };
-  sandbox.window = sandbox;
-  sandbox.globalThis = sandbox;
-
-  vm.runInNewContext(runtimeCode, sandbox, { filename: 'i18n-runtime.js' });
-
-  // group/terminal-card translated; exact .terminal and .token preserved
-  assert.equal(cardText.nodeValue, '工作目录：/tmp/demo');
-  assert.equal(cardLabel.getAttribute('title'), '工作目录');
-  assert.equal(rawTermText.nodeValue, 'Working directory: /tmp/demo');
-  assert.equal(prismText.nodeValue, 'Orchestrator');
-
-  // Floating selectors recognize data-popover-popup and role="listbox"
-  assert.equal(sandbox.__AGY_IS_FLOATING__(popoverEl), true);
-  assert.equal(sandbox.__AGY_IS_FLOATING__(listboxEl), true);
-
-  // MutationObserver safely watches dynamic translatable attributes
-  assert.equal(observerOpts.attributes, true);
-  assert.ok(Array.isArray(observerOpts.attributeFilter) && observerOpts.attributeFilter.includes('title'));
-  cardLabel.setAttribute('title', 'Customize Sidebar');
-  observerCb([{ type: 'attributes', target: cardLabel, attributeName: 'title' }]);
-  assert.equal(cardLabel.getAttribute('title'), '自定义侧边栏');
-});
-
-test('i18n-runtime preserves code identifiers inside file-viewer, diff, and deep code containers', () => {
-  const dictPath = path.join(ROOT, 'payload', 'dist', 'i18n', 'zh-CN.json');
-  const runtimePath = path.join(ROOT, 'payload', 'dist', 'i18n', 'i18n-runtime.js');
-  const dict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
-  const runtimeCode = fs.readFileSync(runtimePath, 'utf8');
-
-  const rootEl = createMockElement('HTML');
-  const bodyEl = createMockElement('BODY');
-
-  // 1. Antigravity file viewer: .code-line > [data-line-tokens] > span.relative > span(Output/Status/Client/Cache)
-  const fileViewerLine = createMockElement('DIV', { 'data-line-number': '42' }, 'code-line group flex font-mono text-sm');
-  const lineTokens = createMockElement('DIV', { 'data-line-tokens': '' }, '');
-  const tokenWrap = createMockElement('SPAN', {}, 'relative');
-  const outputSpan = createMockElement('SPAN', {}, '');
-  const outputText = createMockTextNode('Output');
-  outputSpan.appendChild(outputText);
-  const statusSpan = createMockElement('SPAN', {}, '');
-  const statusText = createMockTextNode('Status');
-  statusSpan.appendChild(statusText);
-  tokenWrap.appendChild(outputSpan);
-  tokenWrap.appendChild(statusSpan);
-  lineTokens.appendChild(tokenWrap);
-  fileViewerLine.appendChild(lineTokens);
-
-  // 2. Diff / CodeLine viewer: .code-line > .line-content > span(Client/Cache)
-  const diffLine = createMockElement('DIV', { 'data-file-uri': 'file:///a.go', 'data-diff-type': '0' }, 'w-1/2 code-line group flex');
-  const lineContent = createMockElement('DIV', {}, 'line-content group/line overflow-y-clip');
-  const clientSpan = createMockElement('SPAN', {}, '');
-  const clientText = createMockTextNode('Client');
-  clientSpan.appendChild(clientText);
-  const cacheSpan = createMockElement('SPAN', {}, '');
-  const cacheText = createMockTextNode('Cache');
-  cacheSpan.appendChild(cacheText);
-  lineContent.appendChild(clientSpan);
-  lineContent.appendChild(cacheSpan);
-  diffLine.appendChild(lineContent);
-
-  // 3. Deeply nested (>3 ancestors) code inside <pre>
-  const preEl = createMockElement('PRE', {}, '');
-  const d1 = createMockElement('DIV', {}, '');
-  const d2 = createMockElement('DIV', {}, '');
-  const d3 = createMockElement('DIV', {}, '');
-  const d4 = createMockElement('DIV', {}, '');
-  const deepSpan = createMockElement('SPAN', {}, '');
-  const deepText = createMockTextNode('Status');
-  deepSpan.appendChild(deepText);
-  d4.appendChild(deepSpan);
-  d3.appendChild(d4);
-  d2.appendChild(d3);
-  d1.appendChild(d2);
-  preEl.appendChild(d1);
-
-  // 4. Non-code UI element with substring-similar class ("inline-content") must still translate
-  const uiInlineBox = createMockElement('DIV', {}, 'inline-content text-sm');
-  const uiStatusText = createMockTextNode('Status');
-  uiInlineBox.appendChild(uiStatusText);
-
-  bodyEl.appendChild(fileViewerLine);
-  bodyEl.appendChild(diffLine);
-  bodyEl.appendChild(preEl);
-  bodyEl.appendChild(uiInlineBox);
-  rootEl.appendChild(bodyEl);
-
-  let observerCb = null;
-  class CapturingMutationObserver {
-    constructor(cb) {
-      observerCb = cb;
-    }
-    observe() {}
-    disconnect() {}
-  }
-
-  const listeners = {};
-  const doc = {
-    documentElement: rootEl,
-    body: bodyEl,
-    readyState: 'complete',
-    title: 'Antigravity',
-    addEventListener(type, fn) {
-      listeners[type] = fn;
-    },
-    querySelectorAll() {
-      return [];
-    },
-  };
-
-  const sandbox = {
-    document: doc,
-    Document: function FakeDocument() {},
-    MutationObserver: CapturingMutationObserver,
-    Set,
-    Map,
-    RegExp,
-    Object,
-    String,
-    Array,
-    Date,
-    setInterval() {
-      return 1;
-    },
-    clearInterval() {},
-    setTimeout() {
-      return 1;
-    },
-    clearTimeout() {},
-    requestAnimationFrame(cb) {
-      cb();
-      return 1;
-    },
-    console,
-    __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN' },
-    __AGY_I18N_DATA__: dict,
-  };
-  sandbox.window = sandbox;
-  sandbox.globalThis = sandbox;
-
-  vm.runInNewContext(runtimeCode, sandbox, { filename: 'i18n-runtime.js' });
-
-  // Full scan assertions
-  assert.equal(outputText.nodeValue, 'Output');
-  assert.equal(statusText.nodeValue, 'Status');
-  assert.equal(clientText.nodeValue, 'Client');
-  assert.equal(cacheText.nodeValue, 'Cache');
-  assert.equal(deepText.nodeValue, 'Status');
-  assert.equal(uiStatusText.nodeValue, '状态');
-
-  // Direct MutationObserver & pointerenter targeting deep nodes must not bypass ignore boundaries
-  observerCb([
-    { type: 'childList', addedNodes: [outputSpan, clientSpan, deepSpan] },
-    { type: 'characterData', target: statusText },
-    { type: 'characterData', target: cacheText },
-    { type: 'characterData', target: deepText },
-  ]);
-  if (listeners.pointerenter) {
-    listeners.pointerenter({ target: outputSpan });
-    listeners.pointerenter({ target: deepSpan });
-  }
-
-  assert.equal(outputText.nodeValue, 'Output');
-  assert.equal(statusText.nodeValue, 'Status');
-  assert.equal(clientText.nodeValue, 'Client');
-  assert.equal(cacheText.nodeValue, 'Cache');
-  assert.equal(deepText.nodeValue, 'Status');
-});
-
-test('i18n preload loads dictionary lazily via IPC without inlining 467KB JSON and skips work when language=en', () => {
-  const { generateChinesePreloadCode } = require(path.join(ROOT, 'payload', 'dist', 'modular-installer.js'));
-  const dictPath = path.join(ROOT, 'payload', 'dist', 'i18n', 'zh-CN.json');
-  const runtimePath = path.join(ROOT, 'payload', 'dist', 'i18n', 'i18n-runtime.js');
-  const dictRaw = fs.readFileSync(dictPath, 'utf8');
-  const runtimeRaw = fs.readFileSync(runtimePath, 'utf8');
-
-  const preloadCode = generateChinesePreloadCode(dictRaw, runtimeRaw);
-  assert.ok(
-    Buffer.byteLength(preloadCode, 'utf8') < 80 * 1024,
-    `Expected compact preload (<80KB) without inlined zh-CN.json, got ${Buffer.byteLength(preloadCode, 'utf8')} bytes`
+  assert.equal(
+    meterMain.resolveOfficialZhCnUrl('http://127.0.0.1:43210/i18n/en.json?v=2247c7df'),
+    'http://127.0.0.1:43210/i18n/zh-CN.json?v=2247c7df'
   );
-  assert.ok(preloadCode.includes('context-meter:get-i18n-dict-sync'));
+  assert.equal(
+    meterMain.resolveOfficialZhCnUrl('https://localhost:8443/sub/i18n/en.json?v=1'),
+    'https://localhost:8443/sub/i18n/zh-CN.json?v=1'
+  );
+  assert.equal(meterMain.resolveOfficialZhCnUrl('https://example.com/i18n/en.json'), null);
+  assert.equal(meterMain.resolveOfficialZhCnUrl('http://127.0.0.1:43210/i18n/zh-CN.json'), null);
+  assert.equal(meterMain.resolveOfficialZhCnUrl('http://127.0.0.1:43210/i18n/en.json.bak'), null);
 
-  // 1. English mode must exit early without requesting dictionary IPC
-  const enIpcCalls = [];
-  const enSandbox = {
-    electron_1: {
-      ipcRenderer: {
-        sendSync(ch) {
-          enIpcCalls.push(ch);
-          if (ch === 'context-meter:get-chinese-config-sync') return { enabled: false, language: 'en' };
-          return dictRaw;
+  const makeSession = () => {
+    const calls = [];
+    return {
+      calls,
+      webRequest: {
+        onBeforeRequest(filter, handler) {
+          calls.push({ filter, handler });
         },
       },
-    },
-    console,
-  };
-  enSandbox.window = enSandbox;
-  enSandbox.globalThis = enSandbox;
-  vm.runInNewContext(preloadCode, enSandbox, { filename: 'preload-en.js' });
-  assert.deepEqual(enIpcCalls, ['context-meter:get-chinese-config-sync']);
-  assert.equal(enSandbox.__AGY_I18N_DATA__, undefined);
-
-  // 2. zh-CN mode fetches dictionary lazily via IPC and initializes engine
-  const zhIpcCalls = [];
-  const zhSandbox = {
-    electron_1: {
-      ipcRenderer: {
-        sendSync(ch) {
-          zhIpcCalls.push(ch);
-          if (ch === 'context-meter:get-chinese-config-sync') return { enabled: true, language: 'zh-CN' };
-          if (ch === 'context-meter:get-i18n-dict-sync') return JSON.stringify({ exact: { Settings: '设置' }, patterns: [] });
-          return null;
-        },
-      },
-    },
-    Set,
-    Map,
-    RegExp,
-    Object,
-    String,
-    Array,
-    Date,
-    console,
-  };
-  zhSandbox.window = zhSandbox;
-  zhSandbox.globalThis = zhSandbox;
-  vm.runInNewContext(preloadCode, zhSandbox, { filename: 'preload-zh.js' });
-  assert.deepEqual(zhIpcCalls, ['context-meter:get-chinese-config-sync', 'context-meter:get-i18n-dict-sync']);
-  assert.equal(zhSandbox.__AGY_TRANSLATE_UNIT__('Settings'), '设置');
-});
-
-test('i18n regex bucket prefilter matches naive scan identically and idle scan skips hidden document', () => {
-  const dictPath = path.join(ROOT, 'payload', 'dist', 'i18n', 'zh-CN.json');
-  const runtimePath = path.join(ROOT, 'payload', 'dist', 'i18n', 'i18n-runtime.js');
-  const dict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
-  const { createI18nEngine } = require(runtimePath);
-  const engine = createI18nEngine(dict);
-
-  const compiled = dict.patterns.map((p) => ({ regex: new RegExp(p.regex), replacement: p.replacement }));
-  const naiveRun = (str) => {
-    for (const p of compiled) {
-      if (p.regex.test(str)) {
-        let res = str.replace(p.regex, p.replacement);
-        for (const p2 of compiled) {
-          if (p2.regex.test(res)) res = res.replace(p2.regex, p2.replacement);
-        }
-        return res;
-      }
-    }
-    return null;
+    };
   };
 
-  const samples = [
-    'Thought for 1h 2m 3.5s',
-    'Thought for 12s',
-    'Plan, 2 of 5 steps done',
-    'Open Subagent: Codebase Researcher',
-    'Show 3 more subagents',
-    'Working directory: /tmp/demo',
-    '12 lines added, 4 lines removed',
-    'Show more (8)',
-    'Jan 12, 2026, 3:45 PM',
-    'Jan 5 - Feb 10',
-    'Retrying transcription (attempt 2)...',
-    'Also includes Global Permissions when working in this project.',
-    'Steps to Reproduce',
-    'Unmatched plain text without digits',
-    'const x = 42; // unmatched code line',
-  ];
-  for (const s of samples) {
-    const expected = naiveRun(s);
-    if (expected !== null && expected !== s && !dict.exact[s]) {
-      assert.equal(engine.translate(s), expected, `Pattern mismatch for "${s}"`);
-    }
-  }
+  const defaultSes = makeSession();
+  const otherSes = makeSession();
+  assert.equal(meterMain.configureOfficialLocaleSession(otherSes, { defaultSession: defaultSes }), false);
+  assert.equal(otherSes.calls.length, 0);
+  assert.equal(
+    meterMain.configureOfficialLocaleSession(defaultSes, { defaultSession: defaultSes, isRemoteSession: () => true }),
+    false
+  );
+  assert.equal(defaultSes.calls.length, 0);
 
-  // Verify idle interval skips full scan while doc.hidden === true
-  const runtimeCode = fs.readFileSync(runtimePath, 'utf8');
-  const rootEl = createMockElement('HTML');
-  const bodyEl = createMockElement('BODY');
-  const btn = createMockElement('BUTTON', {}, '');
-  const txt = createMockTextNode('Initial');
-  btn.appendChild(txt);
-  bodyEl.appendChild(btn);
-  rootEl.appendChild(bodyEl);
-
-  let intervalCb = null;
-  const doc = {
-    documentElement: rootEl,
-    body: bodyEl,
-    readyState: 'complete',
-    hidden: true,
-    addEventListener() {},
-    querySelectorAll() {
-      return [];
+  let chineseEnabled = true;
+  let fetchMode = 'ok';
+  let fetchCount = 0;
+  const executed = [];
+  const fakeWc = {
+    isDestroyed: () => false,
+    executeJavaScript: async (code) => { executed.push(code); },
+  };
+  const deps = {
+    defaultSession: defaultSes,
+    isRemoteSession: () => false,
+    loadModulesConfig: () => ({ modules: { chinese: { enabled: chineseEnabled, language: chineseEnabled ? 'zh-CN' : 'en' } } }),
+    getWebContentsById: (id) => (id === 7 ? fakeWc : null),
+    getRemoteBackendForSender: () => null,
+    fetchFn: async () => {
+      fetchCount++;
+      if (fetchMode === 'ok') return { ok: true, status: 200, json: async () => ({ '1': { message: '设置' } }) };
+      if (fetchMode === '404') return { ok: false, status: 404, json: async () => ({}) };
+      if (fetchMode === 'html') return { ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } };
+      throw new Error('timeout');
     },
   };
-  const sb = {
-    document: doc,
-    Document: function () {},
-    MutationObserver: class { observe() {} disconnect() {} },
-    Set,
-    Map,
-    RegExp,
-    Object,
-    String,
-    Array,
-    Date,
-    setInterval(cb) {
-      intervalCb = cb;
-      return 1;
-    },
-    clearInterval() {},
-    setTimeout() { return 1; },
-    clearTimeout() {},
-    requestAnimationFrame(cb) { cb(); return 1; },
-    console,
-    __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN' },
-    __AGY_I18N_DATA__: { exact: { Settings: '设置' }, patterns: [] },
-  };
-  sb.window = sb;
-  sb.globalThis = sb;
-  vm.runInNewContext(runtimeCode, sb, { filename: 'i18n-hidden.js' });
 
-  txt.nodeValue = 'Settings';
-  txt._agyOriginal = undefined;
-  assert.equal(typeof intervalCb, 'function');
-  intervalCb();
-  assert.equal(txt.nodeValue, 'Settings', 'Idle scan must skip while document.hidden is true');
+  assert.equal(meterMain.configureOfficialLocaleSession(defaultSes, deps), true);
+  assert.equal(meterMain.configureOfficialLocaleSession(defaultSes, deps), true);
+  assert.equal(defaultSes.calls.length, 1);
+  assert.deepEqual(defaultSes.calls[0].filter.urls, [
+    'http://127.0.0.1/*i18n/en.json*',
+    'https://127.0.0.1/*i18n/en.json*',
+    'http://localhost/*i18n/en.json*',
+    'https://localhost/*i18n/en.json*',
+  ]);
 
-  doc.hidden = false;
-  intervalCb();
-  assert.equal(txt.nodeValue, '设置', 'Idle scan resumes once document becomes visible');
+  const { handler } = defaultSes.calls[0];
+  const invoke = (details) => new Promise((resolve) => handler(details, resolve));
+
+  const r1 = await invoke({ method: 'GET', url: 'http://127.0.0.1:4100/i18n/en.json?v=abc', webContentsId: 7 });
+  assert.deepEqual(r1, { redirectURL: 'http://127.0.0.1:4100/i18n/zh-CN.json?v=abc' });
+  assert.equal(fetchCount, 1);
+  assert.equal(executed.length, 1);
+  assert.ok(executed[0].includes('lang = "zh-CN"'));
+
+  // Cached positive probe avoids extra fetch
+  const r2 = await invoke({ method: 'GET', url: 'http://127.0.0.1:4100/i18n/en.json?v=abc', webContentsId: 7 });
+  assert.deepEqual(r2, { redirectURL: 'http://127.0.0.1:4100/i18n/zh-CN.json?v=abc' });
+  assert.equal(fetchCount, 1);
+
+  // Disabled language and non-GET bypass without probing
+  chineseEnabled = false;
+  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4101/i18n/en.json' }), {});
+  chineseEnabled = true;
+  assert.deepEqual(await invoke({ method: 'HEAD', url: 'http://127.0.0.1:4101/i18n/en.json' }), {});
+  assert.equal(fetchCount, 1);
+
+  // 404 and invalid HTML payloads fail open and are cached
+  fetchMode = '404';
+  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4102/i18n/en.json' }), {});
+  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4102/i18n/en.json' }), {});
+  assert.equal(fetchCount, 2);
+
+  fetchMode = 'html';
+  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4103/i18n/en.json' }), {});
+  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4103/i18n/en.json' }), {});
+  assert.equal(fetchCount, 3);
+
+  // Transient errors fail open without permanent negative caching
+  fetchMode = 'err';
+  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4104/i18n/en.json' }), {});
+  assert.equal(fetchCount, 4);
+  fetchMode = 'ok';
+  assert.deepEqual(
+    await invoke({ method: 'GET', url: 'http://127.0.0.1:4104/i18n/en.json' }),
+    { redirectURL: 'http://127.0.0.1:4104/i18n/zh-CN.json' }
+  );
+  assert.equal(fetchCount, 5);
+
+  // cleanPreloadSource continues stripping legacy Chinese injection tags
+  const { TAGS, cleanPreloadSource } = require(path.join(ROOT, 'payload', 'dist', 'modular-installer.js'));
+  const legacyPreload = `const a = 1;\n${TAGS.CHINESE_START}\nvoid 0;\n${TAGS.CHINESE_END}\nconst b = 2;\n`;
+  const stripped = cleanPreloadSource(legacyPreload);
+  assert.equal(stripped.includes(TAGS.CHINESE_START), false);
+  assert.equal(stripped.includes('const a = 1;'), true);
+  assert.equal(stripped.includes('const b = 2;'), true);
+
+  meterMain.clearRuntimeCaches();
 });
 
 test('meter-main caches static bundle and coalesces concurrent ensureMeterInjected calls per WebContents', async () => {
   const meterMain = require(path.join(ROOT, 'payload', 'dist', 'meter-main.js'));
   meterMain.clearRuntimeCaches();
-
-  const dictJson = meterMain.getCachedI18nDictJson();
-  assert.ok(typeof dictJson === 'string' && dictJson.length > 1000);
-  assert.equal(meterMain.getCachedI18nDictJson(), dictJson);
 
   let execCalls = 0;
   let injectedScripts = 0;
