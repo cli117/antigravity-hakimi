@@ -5435,6 +5435,11 @@
           '[data-aux-pane-focus-scope="true"] > div[data-active-tab-id] {',
           '  padding-right: calc(var(--right-cluster-width, 140px) - 4px) !important;',
           '}',
+          '[data-side-panel-strip] .agy-aux-tab,',
+          '[data-side-panel-strip] [data-tab-id],',
+          '[data-side-panel-strip] button {',
+          '  -webkit-app-region: no-drag;',
+          '}',
           wcoWidth > 0 ? [
             '[class*="@container/titlebar"],',
             '[data-aux-pane-focus-scope="true"] > div[data-active-tab-id],',
@@ -5580,10 +5585,14 @@
     syncWindowControlsOverlay();
     const titlebar = findHostTitlebar();
     if (titlebar) {
-      // 自愈保护：若主对话区（div.flex[style*="min-width"]）的 inline flex-grow 被意外清空，立即恢复为 1，绝不覆写其他分栏属性
+      // 自愈保护：若主对话区（div.flex[style*="min-width"]）的 inline flex-grow 被意外清空，立即恢复为 1；跳过被最大化侧面板覆盖的底层面板
       try {
         const convPane = titlebar.closest?.('div.flex[style*="min-width"]');
-        if (convPane?.style && (!convPane.style.flexGrow || convPane.style.flexGrow === '0')) {
+        if (
+          convPane?.style &&
+          convPane.getAttribute?.('data-split-overlaid') !== 'true' &&
+          (!convPane.style.flexGrow || convPane.style.flexGrow === '0')
+        ) {
           convPane.style.flexGrow = '1';
         }
       } catch {}

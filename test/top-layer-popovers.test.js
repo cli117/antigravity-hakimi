@@ -257,6 +257,9 @@ function createRendererHarness({ supportPopover = true, supportMoveBefore = true
         if (sel === 'div.relative.z-0' && cur.tagName === 'DIV' && cur.classList.contains('relative') && cur.classList.contains('z-0')) {
           return cur;
         }
+        if (sel === 'div.flex[style*="min-width"]' && cur.tagName === 'DIV' && cur.classList.contains('flex') && String(cur.getAttribute('style') || '').includes('min-width')) {
+          return cur;
+        }
         cur = cur.parentElement;
       }
       return null;
@@ -290,7 +293,7 @@ function createRendererHarness({ supportPopover = true, supportMoveBefore = true
     createElement: (tag) => new FakeElement(tag),
     createElementNS: (_ns, tag) => new FakeElement(tag),
     createDocumentFragment: () => new FakeElement('fragment'),
-    getElementById: (id) => body.getElementById(id),
+    getElementById: (id) => body.getElementById(id) || doc.head.getElementById(id),
     querySelector: (sel) => body.querySelector(sel),
     querySelectorAll: (sel) => body.querySelectorAll(sel),
     addEventListener: (type, fn) => {
@@ -371,6 +374,7 @@ function createRendererHarness({ supportPopover = true, supportMoveBefore = true
   return {
     sandbox,
     api: sandbox.__AGContextMeter,
+    doc,
     body,
     paneWrap,
     titlebar,
@@ -666,4 +670,45 @@ test('accounts-popover and model-shortcuts-popover promote to native Top Layer a
   // Dispose demotes all open popovers cleanly
   h.api.dispose();
   assert.deepEqual(h.topLayer, [], 'dispose() must demote accounts and shortcuts popovers from Top Layer');
+});
+
+test('side-panel strip tabs stay no-drag on macOS and maximized overlaid main pane keeps flexGrow=0', () => {
+  const h = createRendererHarness({ supportPopover: true, supportMoveBefore: true });
+
+  // 1. Even on macOS (wcoWidth === 0), #ag-topbar-host-fix must mark side-panel tabs/buttons as no-drag
+  //    without touching the drag spacer or scroller container.
+  const styleEl = h.doc.getElementById('ag-topbar-host-fix');
+  assert.ok(styleEl, '#ag-topbar-host-fix style element must be injected into document.head');
+  assert.match(
+    styleEl.textContent,
+    /\[data-side-panel-strip\]\s+\.agy-aux-tab,\s*\n\[data-side-panel-strip\]\s+\[data-tab-id\],\s*\n\[data-side-panel-strip\]\s+button\s*\{\s*\n\s*-webkit-app-region:\s*no-drag;\s*\n\}/,
+    'side-panel strip tabs and buttons must explicitly declare -webkit-app-region: no-drag on macOS'
+  );
+  assert.ok(
+    !styleEl.textContent.includes('side-panel-drag-spacer') && !styleEl.textContent.includes('side-panel-tab-strip-scroller'),
+    'no-drag rule must not cover side-panel-drag-spacer or outer scroller'
+  );
+
+  // 2. Wrap titlebar inside a split-pane first container (div.flex[style*="min-width"])
+  //    When overlaid by maximized side panel (data-split-overlaid="true"), flexGrow="0" must be preserved.
+  const convPane = new h.FakeElement('div');
+  convPane.className = 'flex';
+  convPane.setAttribute('style', 'position: relative; z-index: 0; pointer-events: none; flex-grow: 0; min-width: 320px;');
+  convPane.style.flexGrow = '0';
+  convPane.setAttribute('data-split-overlaid', 'true');
+  h.paneWrap.replaceChildren(convPane);
+  convPane.appendChild(h.titlebar);
+
+  // Trigger ensureHostDocked() via MutationObserver (host was moved when reparenting titlebar -> force redock check)
+  h.host.setAttribute('data-dock', 'fixed');
+  h.triggerMutation();
+  assert.equal(convPane.style.flexGrow, '0', 'must not stretch overlaid main pane (data-split-overlaid="true") to flexGrow=1');
+
+  // 3. When no longer overlaid (side panel restored/docked), accidental flexGrow="0" self-healing still works
+  convPane.removeAttribute('data-split-overlaid');
+  h.host.setAttribute('data-dock', 'fixed');
+  h.triggerMutation();
+  assert.equal(convPane.style.flexGrow, '1', 'non-overlaid main pane should still self-heal flexGrow to 1');
+
+  h.api.dispose();
 });
