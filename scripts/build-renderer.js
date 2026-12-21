@@ -44,6 +44,7 @@ function buildRenderer() {
   const accountSwitcher = readUtf8(path.join(SRC_DIR, 'account-switcher.js'));
   const codeBlockRunner = readUtf8(path.join(SRC_DIR, 'code-block-runner.js'));
   const fileContextMenu = readUtf8(path.join(SRC_DIR, 'file-context-menu.js'));
+  const nativeEdit = readUtf8(path.join(SRC_DIR, 'native-edit.js'));
   const modelVisibility = readUtf8(path.join(SRC_DIR, 'model-visibility.js'));
   const conversationActions = readUtf8(path.join(SRC_DIR, 'conversation-actions.js'));
   const sideQuestionUnread = readUtf8(path.join(SRC_DIR, 'side-question-unread.js'));
@@ -72,6 +73,7 @@ function buildRenderer() {
   main = replaceOnce(main, '  /* @INSERT_ACCOUNT_SWITCHER_MODULE */', accountSwitcher, 'account-switcher');
   main = replaceOnce(main, '  /* @INSERT_CODE_BLOCK_RUNNER_MODULE */', codeBlockRunner, 'code-block-runner');
   main = replaceOnce(main, '  /* @INSERT_FILE_CONTEXT_MENU_MODULE */', fileContextMenu, 'file-context-menu');
+  main = replaceOnce(main, '  /* @INSERT_NATIVE_EDIT_MODULE */', nativeEdit, 'native-edit');
   main = replaceOnce(main, '  /* @INSERT_MODEL_VISIBILITY_MODULE */', modelVisibility, 'model-visibility');
   main = replaceOnce(main, '  /* @INSERT_CONVERSATION_ACTIONS_MODULE */', conversationActions, 'conversation-actions');
   main = replaceOnce(main, '  /* @INSERT_SIDE_QUESTION_UNREAD_MODULE */', sideQuestionUnread, 'side-question-unread');

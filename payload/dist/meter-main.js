@@ -1088,6 +1088,10 @@ exports.installContextMeter = function (win) {
   const bindToWc = (wc) => {
     if (!wc || boundWebContents.has(wc)) return;
     boundWebContents.add(wc);
+    try {
+      const { Menu } = require('electron');
+      require('./hakimi-native-edit').installHubNativeEdit(win, wc, { Menu });
+    } catch {}
     if (shouldConfigureWindowProxySession(win, wc)) {
       Promise.resolve(require('./hakimi-network').configureProxySession(wc.session)).catch(() => {});
       try { configureOfficialLocaleSession(wc.session); } catch {}
