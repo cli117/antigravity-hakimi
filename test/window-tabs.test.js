@@ -1067,6 +1067,11 @@ test('desktop tab merge defers show=false, clears isMaximized, preserves preferr
     windowTabs.attachWindowToTabGroup(tab2, { platform: 'darwin', electron, options: {} });
     assert.equal(tab2.isFocused(), true);
 
+    // Keep tab2 focused (isFocused() === true) while giving tab1 a higher lastFocusMap timestamp,
+    // so after tab2.blur() findTabGroupAnchor() picks tab1 and preferredAnchor is genuinely exercised.
+    tab1.emit('focus');
+    assert.equal(tab1.isFocused(), false);
+    assert.equal(tab2.isFocused(), true);
     // Simulate clicking '+' from focused tab2 with persisted isMaximized: true
     const newInitialState = { x: 144, y: 104, width: 1200, height: 700, isMaximized: true, isFullScreen: false };
     const newOpts = {
@@ -1161,27 +1166,20 @@ test('tabbed windows refresh NSWindow title past Electron dedup on title change,
       titleRefreshDelayMs: 10,
     });
 
-    // Updating local tab title writes immediately and triggers one debounced KVO refresh pair
+    // Single standalone window (<= 1 live window in group) must skip redundant title nudges
     winA.setTitle('新会话 - 随记 - Antigravity');
     assert.equal(winA.getTitle(), '新会话 - 随记 - Antigravity');
     assert.deepEqual(callsA, ['新会话 - 随记 - Antigravity']);
 
     await new Promise((r) => setTimeout(r, 35));
-    assert.equal(winA.getTitle(), '新会话 - 随记 - Antigravity');
-    assert.deepEqual(callsA, [
-      '新会话 - 随记 - Antigravity',
-      '新会话 - 随记 - Antigravity ',
-      '新会话 - 随记 - Antigravity',
-    ]);
+    assert.deepEqual(callsA, ['新会话 - 随记 - Antigravity']);
 
-    // Switching focus to a tab forces a fresh title KVO repaint even when title string did not change
     callsA.length = 0;
     winA.emit('focus');
     await new Promise((r) => setTimeout(r, 35));
-    assert.equal(winA.getTitle(), '新会话 - 随记 - Antigravity');
-    assert.deepEqual(callsA, ['新会话 - 随记 - Antigravity ', '新会话 - 随记 - Antigravity']);
+    assert.deepEqual(callsA, []);
 
-    // Adding and then closing a sibling SSH tab refreshes remaining tabs even when alwaysShowTabBar=false
+    // Adding a sibling SSH tab enters multi-tab mode (> 1 live window) and enables KVO title refresh
     const winB = makeFakeWindow({
       title: 'Antigravity (SSH: gpu-01)',
       tabbingIdentifier: windowTabs.TAB_GROUP_ALL,
@@ -1195,6 +1193,27 @@ test('tabbed windows refresh NSWindow title past Electron dedup on title change,
       badge: ' (SSH: gpu-01)',
       titleRefreshDelayMs: 10,
     });
+    await new Promise((r) => setTimeout(r, 35));
+
+    // In multi-tab mode, updating local tab title and focusing trigger debounced KVO refresh pairs
+    callsA.length = 0;
+    winA.setTitle('切到会话 B - 随记 - Antigravity');
+    assert.equal(winA.getTitle(), '切到会话 B - 随记 - Antigravity');
+    await new Promise((r) => setTimeout(r, 35));
+    assert.deepEqual(callsA, [
+      '切到会话 B - 随记 - Antigravity',
+      '切到会话 B - 随记 - Antigravity ',
+      '切到会话 B - 随记 - Antigravity',
+    ]);
+
+    callsA.length = 0;
+    winA.emit('focus');
+    await new Promise((r) => setTimeout(r, 35));
+    assert.deepEqual(callsA, [
+      '切到会话 B - 随记 - Antigravity ',
+      '切到会话 B - 随记 - Antigravity',
+    ]);
+
     winB.setTitle('排查任务 (SSH: gpu-01)');
     assert.equal(winB.getTitle(), 'SSH: gpu-01 · 排查任务');
 
@@ -1203,12 +1222,37 @@ test('tabbed windows refresh NSWindow title past Electron dedup on title change,
     assert.equal(callsB[callsB.length - 1], 'SSH: gpu-01 · 排查任务');
     assert.equal(callsB[callsB.length - 2], 'SSH: gpu-01 · 排查任务 ');
 
+    // Closing sibling tab performs a single settled KVO title refresh pass (at 80ms + 10ms)
     callsA.length = 0;
     winB.destroy();
-    await new Promise((r) => setTimeout(r, 40));
-    assert.equal(winA.getTitle(), '新会话 - 随记 - Antigravity');
-    assert.ok(callsA.length >= 2, 'closing a sibling tab should refresh surviving tab titles');
-    assert.equal(callsA[callsA.length - 1], '新会话 - 随记 - Antigravity');
+    await new Promise((r) => setTimeout(r, 130));
+    assert.equal(winA.getTitle(), '切到会话 B - 随记 - Antigravity');
+    assert.deepEqual(callsA, [
+      '切到会话 B - 随记 - Antigravity ',
+      '切到会话 B - 随记 - Antigravity',
+    ]);
+
+    // Explicit windowOptions.show=false without suppressedShow must not steal focus on merge
+    const hiddenOpts = { show: false, webPreferences: {} };
+    const winHidden = makeFakeWindow({
+      isBase: true,
+      title: 'Hidden Dev Window',
+      tabbingIdentifier: windowTabs.TAB_GROUP_ALL,
+      visible: false,
+      focused: false,
+    });
+    const prevAddTabbed = winA.addTabbedWindow;
+    winA.addTabbedWindow = (child) => { winA.tabbed.push(child); };
+    wins.push(winHidden);
+    windowTabs.attachWindowToTabGroup(winHidden, {
+      platform: 'darwin',
+      electron,
+      options: {},
+      windowOptions: hiddenOpts,
+      titleRefreshDelayMs: 10,
+    });
+    winA.addTabbedWindow = prevAddTabbed;
+    assert.equal(winHidden.getFocusCalls(), 0);
   });
 });
 

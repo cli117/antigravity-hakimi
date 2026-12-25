@@ -486,7 +486,12 @@ function performTabMerge(anchor, win, ctx, intent = {}) {
       if (typeof win.showInactive === 'function' && !win.isDestroyed?.()) {
         win.showInactive();
       }
-    } else if (typeof win.focus === 'function' && !win.isDestroyed?.() && !win.isFocused?.()) {
+    } else if (
+      ctx.windowOptions?.show !== false &&
+      typeof win.focus === 'function' &&
+      !win.isDestroyed?.() &&
+      !win.isFocused?.()
+    ) {
       win.focus();
     }
     const winState = fullScreenStateMap.get(win);
@@ -880,6 +885,17 @@ function scheduleTabTitleRefresh(win, delayMs = TAB_TITLE_REFRESH_DELAY_MS) {
   return true;
 }
 
+function countLiveTabGroupWindows(groupId, electronMod) {
+  if (!groupId) return 0;
+  let count = 0;
+  for (const w of collectLiveWindows(electronMod)) {
+    if (w.tabbingIdentifier === groupId && !pendingMergeWindows.has(w)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function refreshTabGroupTitles(groupId, electronMod, delayMs = TAB_TITLE_REFRESH_DELAY_MS) {
   if (!groupId) return 0;
   let scheduled = 0;
@@ -902,11 +918,14 @@ function wrapTabbedWindowTitle(win, sshLabel = '', opts = {}) {
   const refreshDelayMs = Number.isFinite(opts.titleRefreshDelayMs) && opts.titleRefreshDelayMs >= 0
     ? opts.titleRefreshDelayMs
     : TAB_TITLE_REFRESH_DELAY_MS;
+  const tabGroupId = opts.tabGroupId || null;
 
   win.setTitle = (nextTitle) => {
     const formatted = sshLabel ? formatSshTabTitle(nextTitle, sshLabel) : nextTitle;
     const res = origSetTitle(formatted);
-    scheduleTabTitleRefresh(win, refreshDelayMs);
+    if (!tabGroupId || countLiveTabGroupWindows(tabGroupId, opts.electron) > 1) {
+      scheduleTabTitleRefresh(win, refreshDelayMs);
+    }
     return res;
   };
   Object.defineProperty(win, TITLE_WRAPPED_FLAG, {
@@ -952,7 +971,7 @@ function attachWindowToTabGroup(win, ctx = {}) {
   if (typeof win.on === 'function') {
     win.on('focus', () => {
       lastFocusMap.set(win, ++focusSeq);
-      if (tabGroupId) {
+      if (tabGroupId && countLiveTabGroupWindows(tabGroupId, ctx.electron) > 1) {
         scheduleTabTitleRefresh(win, titleRefreshDelayMs);
       }
     });
@@ -969,16 +988,16 @@ function attachWindowToTabGroup(win, ctx = {}) {
         flushFullScreenWaiters(win);
       }
       if (tabGroupId) {
-        const reconcile = () => {
+        const syncTabBar = () => {
           if (readStoredConfigSafe().alwaysShowTabBar) {
             syncSingleWindowTabBars(true, ctx.electron);
           }
-          refreshTabGroupTitles(tabGroupId, ctx.electron, titleRefreshDelayMs);
         };
-        reconcile();
+        syncTabBar();
         const timer = setTimeout(() => {
           closeReconcileTimers.delete(timer);
-          reconcile();
+          syncTabBar();
+          refreshTabGroupTitles(tabGroupId, ctx.electron, titleRefreshDelayMs);
         }, 80);
         if (typeof timer.unref === 'function') timer.unref();
         closeReconcileTimers.add(timer);
@@ -1004,7 +1023,7 @@ function attachWindowToTabGroup(win, ctx = {}) {
   ensureNewWindowForTabHandler(ctx.electron);
 
   const sshLabel = isSsh ? extractSshLabel(ctx.badge, ctx.options) : '';
-  wrapTabbedWindowTitle(win, sshLabel, { titleRefreshDelayMs });
+  wrapTabbedWindowTitle(win, sshLabel, { titleRefreshDelayMs, tabGroupId, electron: ctx.electron });
 
   let anchor = findTabGroupAnchor(tabGroupId, win, ctx.electron);
   const preferredAnchor = optMeta?.preferredAnchor;
@@ -1130,13 +1149,11 @@ module.exports = {
   TAB_BAR_CHROME_THRESHOLD_PX,
   FULLSCREEN_SETTLE_DELAY_MS,
   FULLSCREEN_TRANSITION_FALLBACK_MS,
-  TAB_TITLE_REFRESH_DELAY_MS,
   normalizeWindowTabsConfig,
   resolveTabGroupId,
   isSshWindowOptions,
   extractSshLabel,
   formatSshTabTitle,
-  refreshTabTitle,
   parseColorLuminance,
   resolveNativeThemeSource,
   syncNativeThemeFromHost,
