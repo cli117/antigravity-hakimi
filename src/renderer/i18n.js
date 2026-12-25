@@ -353,6 +353,8 @@
     'windowTabs.statusUnpatched': { 'zh-CN': '主程序窗口标签页钩子尚未注入，请重新构建 哈基米.app 后生效。', 'zh-TW': '主程式視窗分頁鉤子尚未注入，請重新建置 哈基米.app 後生效。', en: 'Main-process window-tabs hook is not installed; rebuild 哈基米.app to activate.' },
     'windowTabs.alwaysShowTabBar': { 'zh-CN': '单窗口常驻显示标签栏', 'zh-TW': '單視窗常駐顯示分頁列', en: 'Always show tab bar in single window' },
     'windowTabs.alwaysShowTabBarSub': { 'zh-CN': '无需先连接 SSH，打开即可点击标签栏右侧「+」新建本地标签页（即时生效）', 'zh-TW': '無需先連線 SSH，開啟即可點擊分頁列右側「+」新建本機分頁（即時生效）', en: 'Shows the native tab bar with the "+" button even with one tab so you can open new local tabs without SSH (applies immediately)' },
+    'windowTabs.restoreLocalTabs': { 'zh-CN': '重启/热升级后恢复本地标签页', 'zh-TW': '重啟/熱升級後恢復本機分頁', en: 'Restore local tabs on restart/upgrade' },
+    'windowTabs.restoreLocalTabsSub': { 'zh-CN': '自动记录并还原各本地标签页打开的会话路由与激活标签（仅「本地 + SSH」模式生效）', 'zh-TW': '自動記錄並還原各本機分頁開啟的對話路由與作用中分頁（僅「本機 + SSH」模式生效）', en: 'Remembers open local tab routes and active tab across restarts and in-app upgrades (Local + SSH mode only)' },
 
     // 齿轮设置页
     'settings.back': { 'zh-CN': '‹ 返回', 'zh-TW': '‹ 返回', en: '‹ Back' },

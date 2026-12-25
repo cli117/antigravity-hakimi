@@ -21,6 +21,8 @@ const TAGS = {
   NETWORK_INIT_END: '// --- Antigravity Hakimi Network Init Injection End ---',
   DEEP_LINK_INIT_START: '// --- Antigravity Hakimi Deep Link Init Injection Start ---',
   DEEP_LINK_INIT_END: '// --- Antigravity Hakimi Deep Link Init Injection End ---',
+  LOCAL_RESTORE_START: '// --- Antigravity Hakimi Local Window Restore Injection Start ---',
+  LOCAL_RESTORE_END: '// --- Antigravity Hakimi Local Window Restore Injection End ---',
   SLEEP_BLOCKER_START: '// --- Antigravity Hakimi SleepBlocker Injection Start ---',
   SLEEP_BLOCKER_END: '// --- Antigravity Hakimi SleepBlocker Injection End ---',
   WINDOW_TABS_START: '// --- Antigravity Hakimi Window Tabs Injection Start ---',
@@ -369,6 +371,64 @@ function injectMainDeepLinkSource(source, deepLinkModule = './hakimi-deep-link')
   return prependMainStartupBlock(code, hookBlock);
 }
 
+const LOCAL_RESTORE_MAIN_ANCHORS = {
+  updateQuit: "electron_1.autoUpdater.on('before-quit-for-update', () => sshWindows?.freezeForUpdate());",
+  startupCreate: '        (0, utils_1.createWindow)(url, storageManager);',
+  confirmedQuit: '        sshWindows?.freeze();',
+};
+
+function cleanMainLocalRestoreSource(source) {
+  if (!source || typeof source !== 'string') return '';
+  const blockRe = new RegExp(
+    `(\\r?\\n)?[ \\t]*${TAGS.LOCAL_RESTORE_START}[\\s\\S]*?${TAGS.LOCAL_RESTORE_END}`,
+    'g'
+  );
+  return source.replace(blockRe, (match, leadingNl) =>
+    match.includes('openStartupLocalWindows')
+      ? `${leadingNl || ''}${LOCAL_RESTORE_MAIN_ANCHORS.startupCreate}`
+      : ''
+  );
+}
+
+function injectMainLocalRestoreSource(source, restoreModule = './hakimi-local-window-restore') {
+  let code = cleanMainLocalRestoreSource(source);
+  const modLit = JSON.stringify(restoreModule);
+
+  const updateParts = code.split(LOCAL_RESTORE_MAIN_ANCHORS.updateQuit);
+  if (updateParts.length === 2) {
+    code =
+      updateParts[0] +
+      LOCAL_RESTORE_MAIN_ANCHORS.updateQuit +
+      `\n        ${TAGS.LOCAL_RESTORE_START}\n` +
+      `        electron_1.autoUpdater.on('before-quit-for-update', () => { try { require(${modLit}).freezeForUpdate(); } catch {} });\n` +
+      `        ${TAGS.LOCAL_RESTORE_END}` +
+      updateParts[1];
+  }
+
+  const startupParts = code.split(LOCAL_RESTORE_MAIN_ANCHORS.startupCreate);
+  if (startupParts.length === 2) {
+    code =
+      startupParts[0] +
+      `        ${TAGS.LOCAL_RESTORE_START}\n` +
+      `        try { require(${modLit}).openStartupLocalWindows(url, storageManager, utils_1.createWindow, { hasPendingDeepLink: typeof pendingDeepLink !== 'undefined' && pendingDeepLink !== null }); } catch { (0, utils_1.createWindow)(url, storageManager); }\n` +
+      `        ${TAGS.LOCAL_RESTORE_END}` +
+      startupParts[1];
+  }
+
+  const quitParts = code.split(LOCAL_RESTORE_MAIN_ANCHORS.confirmedQuit);
+  if (quitParts.length === 2) {
+    code =
+      quitParts[0] +
+      LOCAL_RESTORE_MAIN_ANCHORS.confirmedQuit +
+      `\n        ${TAGS.LOCAL_RESTORE_START}\n` +
+      `        try { require(${modLit}).freeze(); } catch {}\n` +
+      `        ${TAGS.LOCAL_RESTORE_END}` +
+      quitParts[1];
+  }
+
+  return code;
+}
+
 const WCV_BROWSER_REGISTRY_PATCHES = [
   {
     re: /(isTabEffectivelyAudible\(entry\)\s*\{\r?\n(?:[ \t]*\/\/[^\r\n]*\r?\n)*)([ \t]*)const wc = entry\.view\.webContents;(\r?\n)\2return Boolean\(!wc\.isDestroyed\(\) &&/g,
@@ -415,6 +475,8 @@ module.exports = {
   injectMainNetworkSource,
   cleanMainDeepLinkSource,
   injectMainDeepLinkSource,
+  cleanMainLocalRestoreSource,
+  injectMainLocalRestoreSource,
   cleanUtilsSource,
   cleanPreloadSource,
   cleanSshBootstrapSource,

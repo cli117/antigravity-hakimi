@@ -240,6 +240,8 @@
   const windowTabsRestartBtn = el('btn-window-tabs-restart');
   const windowTabsAlwaysBarRow = el('window-tabs-always-bar-row');
   const windowTabsAlwaysBarToggle = el('btn-toggle-always-show-tab-bar');
+  const windowTabsRestoreLocalRow = el('window-tabs-restore-local-row');
+  const windowTabsRestoreLocalToggle = el('btn-toggle-restore-local-tabs');
   const windowTabsModeBtns = {
     all: el('btn-window-tabs-all'),
     'ssh-only': el('btn-window-tabs-ssh-only'),
@@ -248,6 +250,7 @@
   let windowTabsState = {
     mode: 'off',
     alwaysShowTabBar: true,
+    restoreLocalTabs: true,
     supported: false,
     patched: true,
     restartRequired: false,
@@ -283,6 +286,16 @@
       windowTabsAlwaysBarToggle.setAttribute('data-checked', String(alwaysShow));
       if (windowTabsAlwaysBarToggle.dataset) windowTabsAlwaysBarToggle.dataset.checked = String(alwaysShow);
       windowTabsAlwaysBarToggle.disabled = windowTabsSaving || windowTabsRestarting || mode === 'off';
+    }
+    if (windowTabsRestoreLocalRow) {
+      windowTabsRestoreLocalRow.hidden = mode !== 'all';
+    }
+    if (windowTabsRestoreLocalToggle) {
+      const restoreLocal = windowTabsState.restoreLocalTabs !== false;
+      windowTabsRestoreLocalToggle.setAttribute('aria-checked', String(restoreLocal));
+      windowTabsRestoreLocalToggle.setAttribute('data-checked', String(restoreLocal));
+      if (windowTabsRestoreLocalToggle.dataset) windowTabsRestoreLocalToggle.dataset.checked = String(restoreLocal);
+      windowTabsRestoreLocalToggle.disabled = windowTabsSaving || windowTabsRestarting || mode !== 'all';
     }
     if (windowTabsRestartBtn) {
       windowTabsRestartBtn.hidden = !pending;
@@ -341,6 +354,7 @@
       windowTabsState = {
         mode: res.data.mode || 'off',
         alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
         supported: res.data.supported === true,
         patched: res.data.patched !== false,
         restartRequired: res.data.restartRequired === true,
@@ -373,6 +387,7 @@
         windowTabsState = {
           mode: res.data.mode || modeKey,
           alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+          restoreLocalTabs: res.data.restoreLocalTabs !== false,
           supported: res.data.supported === true,
           patched: res.data.patched !== false,
           restartRequired: res.data.restartRequired === true,
@@ -404,6 +419,38 @@
       windowTabsState = {
         mode: res.data.mode || windowTabsState.mode,
         alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
+        supported: res.data.supported === true,
+        patched: res.data.patched !== false,
+        restartRequired: res.data.restartRequired === true,
+      };
+    } catch (error) {
+      windowTabsErrorText = error?.message || t('msg.saveFail');
+    } finally {
+      windowTabsSaving = false;
+      renderWindowTabsSettings();
+    }
+  });
+
+  windowTabsRestoreLocalToggle?.addEventListener('click', async () => {
+    if (windowTabsSaving || windowTabsRestarting || !windowTabsLoaded || windowTabsState.mode !== 'all') return;
+    const apiFn = typeof window !== 'undefined' ? window.contextMeterAPI?.windowTabsSettings : null;
+    if (typeof apiFn !== 'function') {
+      windowTabsErrorText = t('msg.noHostBridge');
+      renderWindowTabsSettings();
+      return;
+    }
+    const nextRestore = windowTabsState.restoreLocalTabs === false;
+    windowTabsSaving = true;
+    windowTabsErrorText = '';
+    renderWindowTabsSettings();
+    try {
+      const res = await apiFn({ restoreLocalTabs: nextRestore });
+      if (!res?.ok || !res.data) throw new Error(res?.error || t('msg.saveFail'));
+      windowTabsState = {
+        mode: res.data.mode || windowTabsState.mode,
+        alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
         supported: res.data.supported === true,
         patched: res.data.patched !== false,
         restartRequired: res.data.restartRequired === true,

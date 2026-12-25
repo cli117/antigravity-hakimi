@@ -2145,6 +2145,15 @@
                 <span class="ctx-switch-thumb"></span>
               </button>
             </label>
+            <label class="ctx-toggle-row" for="btn-toggle-restore-local-tabs" id="window-tabs-restore-local-row" hidden>
+              <span class="ctx-toggle-row-text">
+                <span class="ctx-toggle-row-title" data-i18n="windowTabs.restoreLocalTabs">重启/热升级后恢复本地标签页</span>
+                <span class="ctx-toggle-row-sub" data-i18n="windowTabs.restoreLocalTabsSub">自动记录并还原各本地标签页打开的会话路由与激活标签（仅「本地 + SSH」模式生效）</span>
+              </span>
+              <button id="btn-toggle-restore-local-tabs" class="ctx-switch" type="button" role="switch" aria-checked="true" data-checked="true" aria-label="重启/热升级后恢复本地标签页" data-i18n-aria="windowTabs.restoreLocalTabs" disabled>
+                <span class="ctx-switch-thumb"></span>
+              </button>
+            </label>
             <div id="window-tabs-status-note" class="ctx-client-lang-note" role="status">—</div>
             <div class="ctx-settings-card-actions">
               <button id="btn-window-tabs-restart" class="unlock-btn unlock-btn-secondary" type="button" hidden data-i18n="network.restart">立即重启</button>
@@ -3262,6 +3271,8 @@
     'windowTabs.statusUnpatched': { 'zh-CN': '主程序窗口标签页钩子尚未注入，请重新构建 哈基米.app 后生效。', 'zh-TW': '主程式視窗分頁鉤子尚未注入，請重新建置 哈基米.app 後生效。', en: 'Main-process window-tabs hook is not installed; rebuild 哈基米.app to activate.' },
     'windowTabs.alwaysShowTabBar': { 'zh-CN': '单窗口常驻显示标签栏', 'zh-TW': '單視窗常駐顯示分頁列', en: 'Always show tab bar in single window' },
     'windowTabs.alwaysShowTabBarSub': { 'zh-CN': '无需先连接 SSH，打开即可点击标签栏右侧「+」新建本地标签页（即时生效）', 'zh-TW': '無需先連線 SSH，開啟即可點擊分頁列右側「+」新建本機分頁（即時生效）', en: 'Shows the native tab bar with the "+" button even with one tab so you can open new local tabs without SSH (applies immediately)' },
+    'windowTabs.restoreLocalTabs': { 'zh-CN': '重启/热升级后恢复本地标签页', 'zh-TW': '重啟/熱升級後恢復本機分頁', en: 'Restore local tabs on restart/upgrade' },
+    'windowTabs.restoreLocalTabsSub': { 'zh-CN': '自动记录并还原各本地标签页打开的会话路由与激活标签（仅「本地 + SSH」模式生效）', 'zh-TW': '自動記錄並還原各本機分頁開啟的對話路由與作用中分頁（僅「本機 + SSH」模式生效）', en: 'Remembers open local tab routes and active tab across restarts and in-app upgrades (Local + SSH mode only)' },
 
     // 齿轮设置页
     'settings.back': { 'zh-CN': '‹ 返回', 'zh-TW': '‹ 返回', en: '‹ Back' },
@@ -17531,6 +17542,8 @@
   const windowTabsRestartBtn = el('btn-window-tabs-restart');
   const windowTabsAlwaysBarRow = el('window-tabs-always-bar-row');
   const windowTabsAlwaysBarToggle = el('btn-toggle-always-show-tab-bar');
+  const windowTabsRestoreLocalRow = el('window-tabs-restore-local-row');
+  const windowTabsRestoreLocalToggle = el('btn-toggle-restore-local-tabs');
   const windowTabsModeBtns = {
     all: el('btn-window-tabs-all'),
     'ssh-only': el('btn-window-tabs-ssh-only'),
@@ -17539,6 +17552,7 @@
   let windowTabsState = {
     mode: 'off',
     alwaysShowTabBar: true,
+    restoreLocalTabs: true,
     supported: false,
     patched: true,
     restartRequired: false,
@@ -17574,6 +17588,16 @@
       windowTabsAlwaysBarToggle.setAttribute('data-checked', String(alwaysShow));
       if (windowTabsAlwaysBarToggle.dataset) windowTabsAlwaysBarToggle.dataset.checked = String(alwaysShow);
       windowTabsAlwaysBarToggle.disabled = windowTabsSaving || windowTabsRestarting || mode === 'off';
+    }
+    if (windowTabsRestoreLocalRow) {
+      windowTabsRestoreLocalRow.hidden = mode !== 'all';
+    }
+    if (windowTabsRestoreLocalToggle) {
+      const restoreLocal = windowTabsState.restoreLocalTabs !== false;
+      windowTabsRestoreLocalToggle.setAttribute('aria-checked', String(restoreLocal));
+      windowTabsRestoreLocalToggle.setAttribute('data-checked', String(restoreLocal));
+      if (windowTabsRestoreLocalToggle.dataset) windowTabsRestoreLocalToggle.dataset.checked = String(restoreLocal);
+      windowTabsRestoreLocalToggle.disabled = windowTabsSaving || windowTabsRestarting || mode !== 'all';
     }
     if (windowTabsRestartBtn) {
       windowTabsRestartBtn.hidden = !pending;
@@ -17632,6 +17656,7 @@
       windowTabsState = {
         mode: res.data.mode || 'off',
         alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
         supported: res.data.supported === true,
         patched: res.data.patched !== false,
         restartRequired: res.data.restartRequired === true,
@@ -17664,6 +17689,7 @@
         windowTabsState = {
           mode: res.data.mode || modeKey,
           alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+          restoreLocalTabs: res.data.restoreLocalTabs !== false,
           supported: res.data.supported === true,
           patched: res.data.patched !== false,
           restartRequired: res.data.restartRequired === true,
@@ -17695,6 +17721,38 @@
       windowTabsState = {
         mode: res.data.mode || windowTabsState.mode,
         alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
+        supported: res.data.supported === true,
+        patched: res.data.patched !== false,
+        restartRequired: res.data.restartRequired === true,
+      };
+    } catch (error) {
+      windowTabsErrorText = error?.message || t('msg.saveFail');
+    } finally {
+      windowTabsSaving = false;
+      renderWindowTabsSettings();
+    }
+  });
+
+  windowTabsRestoreLocalToggle?.addEventListener('click', async () => {
+    if (windowTabsSaving || windowTabsRestarting || !windowTabsLoaded || windowTabsState.mode !== 'all') return;
+    const apiFn = typeof window !== 'undefined' ? window.contextMeterAPI?.windowTabsSettings : null;
+    if (typeof apiFn !== 'function') {
+      windowTabsErrorText = t('msg.noHostBridge');
+      renderWindowTabsSettings();
+      return;
+    }
+    const nextRestore = windowTabsState.restoreLocalTabs === false;
+    windowTabsSaving = true;
+    windowTabsErrorText = '';
+    renderWindowTabsSettings();
+    try {
+      const res = await apiFn({ restoreLocalTabs: nextRestore });
+      if (!res?.ok || !res.data) throw new Error(res?.error || t('msg.saveFail'));
+      windowTabsState = {
+        mode: res.data.mode || windowTabsState.mode,
+        alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
         supported: res.data.supported === true,
         patched: res.data.patched !== false,
         restartRequired: res.data.restartRequired === true,

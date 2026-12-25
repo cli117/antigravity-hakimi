@@ -33,6 +33,8 @@ const {
   injectMainNetworkSource,
   cleanMainDeepLinkSource,
   injectMainDeepLinkSource,
+  cleanMainLocalRestoreSource,
+  injectMainLocalRestoreSource,
   cleanUtilsSource,
   cleanPreloadSource,
   cleanSshBootstrapSource,
@@ -60,6 +62,7 @@ const PAYLOAD_FILES = [
   'hakimi-codesign.js',
   'hakimi-deep-link.js',
   'hakimi-icon-manager.js',
+  'hakimi-local-window-restore.js',
   'hakimi-native-edit.js',
   'hakimi-network.js',
   'hakimi-power-save.js',
@@ -220,25 +223,30 @@ function packHakimiAsar(rawOpts = {}) {
     if (!fs.existsSync(mainPath)) {
       throw new Error(`Extracted ASAR missing main entrypoint: ${pkg.main}`);
     }
-    const relNetworkModule = path
-      .relative(path.dirname(mainPath), path.join(workDir, 'dist', 'hakimi-network'))
-      .split(path.sep)
-      .join('/');
-    const networkModule = relNetworkModule.startsWith('.') ? relNetworkModule : `./${relNetworkModule}`;
-    const relDeepLinkModule = path
-      .relative(path.dirname(mainPath), path.join(workDir, 'dist', 'hakimi-deep-link'))
-      .split(path.sep)
-      .join('/');
-    const deepLinkModule = relDeepLinkModule.startsWith('.') ? relDeepLinkModule : `./${relDeepLinkModule}`;
+    const resolveMainRel = (name) => {
+      const rel = path.relative(path.dirname(mainPath), path.join(workDir, 'dist', name)).split(path.sep).join('/');
+      return rel.startsWith('.') ? rel : `./${rel}`;
+    };
+    const networkModule = resolveMainRel('hakimi-network');
+    const deepLinkModule = resolveMainRel('hakimi-deep-link');
+    const localRestoreModule = resolveMainRel('hakimi-local-window-restore');
     const rawMain = fs.readFileSync(mainPath, 'utf8');
     const injectedMain = injectMainNetworkSource(
-      injectMainDeepLinkSource(rawMain, deepLinkModule),
+      injectMainDeepLinkSource(
+        injectMainLocalRestoreSource(rawMain, localRestoreModule),
+        deepLinkModule
+      ),
       networkModule
     );
     if (!validateSyntax(injectedMain, pkg.main)) {
       throw new Error(`Syntax validation failed for injected ${pkg.main}`);
     }
-    if (!validateSyntax(cleanMainNetworkSource(cleanMainDeepLinkSource(injectedMain)), `${pkg.main} (cleaned)`)) {
+    if (
+      !validateSyntax(
+        cleanMainNetworkSource(cleanMainDeepLinkSource(cleanMainLocalRestoreSource(injectedMain))),
+        `${pkg.main} (cleaned)`
+      )
+    ) {
       throw new Error(`Syntax validation failed for round-trip cleaned ${pkg.main}`);
     }
     fs.writeFileSync(mainPath, injectedMain, 'utf8');

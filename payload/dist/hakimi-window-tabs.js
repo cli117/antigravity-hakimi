@@ -53,7 +53,8 @@ function normalizeWindowTabsConfig(raw) {
   const rawMode = typeof src.mode === 'string' ? src.mode.trim().toLowerCase() : '';
   const mode = WINDOW_TAB_MODES.includes(rawMode) ? rawMode : DEFAULT_WINDOW_TABS_MODE;
   const alwaysShowTabBar = src.alwaysShowTabBar !== false;
-  return { mode, alwaysShowTabBar };
+  const restoreLocalTabs = src.restoreLocalTabs !== false;
+  return { mode, alwaysShowTabBar, restoreLocalTabs };
 }
 
 function readStoredConfigSafe() {
@@ -1014,6 +1015,15 @@ function attachWindowToTabGroup(win, ctx = {}) {
 
   if (!tabGroupId) return false;
 
+  if (!isSsh && tabGroupId === TAB_GROUP_ALL) {
+    try {
+      require('./hakimi-local-window-restore').trackLocalWindow(win, {
+        platform: ctx.platform,
+        electron: ctx.electron,
+      });
+    } catch {}
+  }
+
   ensureFullScreenState(win, {
     requestedFullScreen,
     electron: ctx.electron,
@@ -1090,6 +1100,7 @@ function getWindowTabsSettings(opts = {}) {
   return {
     mode: stored.mode,
     alwaysShowTabBar: stored.alwaysShowTabBar,
+    restoreLocalTabs: stored.restoreLocalTabs,
     supported,
     patched: hookPatched,
     restartRequired: runtime.restartRequired,
@@ -1105,6 +1116,7 @@ function saveWindowTabsSettings(input, opts = {}) {
   const next = normalizeWindowTabsConfig({
     mode: patch.mode !== undefined ? patch.mode : prev.mode,
     alwaysShowTabBar: patch.alwaysShowTabBar !== undefined ? patch.alwaysShowTabBar : prev.alwaysShowTabBar,
+    restoreLocalTabs: patch.restoreLocalTabs !== undefined ? patch.restoreLocalTabs : prev.restoreLocalTabs,
   });
   cfg.windowTabs = next;
   saveModulesConfig(cfg);

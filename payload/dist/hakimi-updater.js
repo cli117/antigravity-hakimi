@@ -814,6 +814,7 @@ function createHakimiUpdater(defaultOptions = {}) {
     }
 
     try {
+      try { require('./hakimi-local-window-restore').freezeForUpdate(); } catch {}
       const child = spawnImpl(runtime.bin, [stagedHelperPath, '--job', jobFilePath], {
         detached: true,
         stdio: ['ignore', logFd, logFd],
@@ -854,6 +855,7 @@ function createHakimiUpdater(defaultOptions = {}) {
         targetHakimiCommit: staged.targetHakimiCommit || null,
       };
     } catch (err) {
+      try { require('./hakimi-local-window-restore').unfreeze(); } catch {}
       return { ok: false, supported: true, error: err?.message || '启动冷更新进程失败' };
     } finally {
       if (typeof logFd === 'number') {

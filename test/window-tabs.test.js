@@ -162,30 +162,35 @@ test('formatSshTabTitle puts SSH host first and strips duplicate suffixes / gene
 test('modules-config persists and sanitizes windowTabs mode alongside other fields', () => {
   withTempStateDir(() => {
     const initial = loadModulesConfig();
-    assert.deepEqual(initial.windowTabs, { mode: 'off', alwaysShowTabBar: true });
+    assert.deepEqual(initial.windowTabs, { mode: 'off', alwaysShowTabBar: true, restoreLocalTabs: true });
 
     const saved = windowTabs.saveWindowTabsSettings({ mode: 'ssh-only' }, { platform: 'darwin' });
     assert.equal(saved.mode, 'ssh-only');
     assert.equal(saved.alwaysShowTabBar, true);
-    assert.deepEqual(loadModulesConfig().windowTabs, { mode: 'ssh-only', alwaysShowTabBar: true });
+    assert.equal(saved.restoreLocalTabs, true);
+    assert.deepEqual(loadModulesConfig().windowTabs, { mode: 'ssh-only', alwaysShowTabBar: true, restoreLocalTabs: true });
 
     // Partial toggle update preserves mode
     const savedBar = windowTabs.saveWindowTabsSettings({ alwaysShowTabBar: false }, { platform: 'darwin' });
     assert.equal(savedBar.mode, 'ssh-only');
     assert.equal(savedBar.alwaysShowTabBar, false);
+    assert.equal(savedBar.restoreLocalTabs, true);
+
+    const savedRestore = windowTabs.saveWindowTabsSettings({ restoreLocalTabs: false }, { platform: 'darwin' });
+    assert.equal(savedRestore.restoreLocalTabs, false);
 
     // Other saves keep windowTabs intact
     const cfg = loadModulesConfig();
     cfg.modules.chinese.language = 'en';
     saveModulesConfig(cfg);
-    assert.deepEqual(loadModulesConfig().windowTabs, { mode: 'ssh-only', alwaysShowTabBar: false });
+    assert.deepEqual(loadModulesConfig().windowTabs, { mode: 'ssh-only', alwaysShowTabBar: false, restoreLocalTabs: false });
 
     // Malformed value sanitizes safely back to default
     const cfgPath = getModulesConfigPath();
     const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     raw.windowTabs = { mode: 'invalid-mode' };
     fs.writeFileSync(cfgPath, JSON.stringify(raw), 'utf8');
-    assert.deepEqual(loadModulesConfig().windowTabs, { mode: 'off', alwaysShowTabBar: true });
+    assert.deepEqual(loadModulesConfig().windowTabs, { mode: 'off', alwaysShowTabBar: true, restoreLocalTabs: true });
   });
 });
 

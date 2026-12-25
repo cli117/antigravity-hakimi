@@ -328,6 +328,15 @@
                 <span class="ctx-switch-thumb"></span>
               </button>
             </label>
+            <label class="ctx-toggle-row" for="btn-toggle-restore-local-tabs" id="window-tabs-restore-local-row" hidden>
+              <span class="ctx-toggle-row-text">
+                <span class="ctx-toggle-row-title" data-i18n="windowTabs.restoreLocalTabs">重启/热升级后恢复本地标签页</span>
+                <span class="ctx-toggle-row-sub" data-i18n="windowTabs.restoreLocalTabsSub">自动记录并还原各本地标签页打开的会话路由与激活标签（仅「本地 + SSH」模式生效）</span>
+              </span>
+              <button id="btn-toggle-restore-local-tabs" class="ctx-switch" type="button" role="switch" aria-checked="true" data-checked="true" aria-label="重启/热升级后恢复本地标签页" data-i18n-aria="windowTabs.restoreLocalTabs" disabled>
+                <span class="ctx-switch-thumb"></span>
+              </button>
+            </label>
             <div id="window-tabs-status-note" class="ctx-client-lang-note" role="status">—</div>
             <div class="ctx-settings-card-actions">
               <button id="btn-window-tabs-restart" class="unlock-btn unlock-btn-secondary" type="button" hidden data-i18n="network.restart">立即重启</button>
