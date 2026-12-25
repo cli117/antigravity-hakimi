@@ -1092,7 +1092,10 @@ exports.installContextMeter = function (win) {
     boundWebContents.add(wc);
     try {
       const { Menu } = require('electron');
-      require('./hakimi-native-edit').installHubNativeEdit(win, wc, { Menu });
+      require('./hakimi-native-edit').installHubNativeEdit(win, wc, {
+        Menu,
+        isRemoteWindow: () => Boolean(getRemoteBackendForWindow(win) || getRemoteBackendForSender(wc)),
+      });
     } catch {}
     if (shouldConfigureWindowProxySession(win, wc)) {
       Promise.resolve(require('./hakimi-network').configureProxySession(wc.session)).catch(() => {});

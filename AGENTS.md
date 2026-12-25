@@ -87,7 +87,7 @@ npm run unlock:cli
   - `hakimi-builder.js`：官方 `app-update.yml`/`latest-arm64-mac.yml` 解析与白名单 HTTPS 拉取（兼容仅含 `version` 的极简清单及去 `x-app-version` 重拉）、`SHA-512` 与 Google Developer ID 代码签名校验、基于公开 `github.com` Web 端点（`commits/main.atom` + Git Smart HTTP `info/refs` 兜底、Atom 快路径与 `maxBytes` 受限 `compare/*.patch` 双向祖先探测，零 `api.github.com` 调用）的 `main` 提交对比与 tarball 拉取、`hakimi-build-meta.json` 读写、APFS 沙盒试构建（`ELECTRON_RUN_AS_NODE=1`）及启动 Orphan GC。
   - `hakimi-codesign.js`：共享 macOS 持久化代码签名身份管理器，负责签名元数据解析、按优先级解析签名身份（`--adhoc` / 显式身份 / 继承现有非 Google 持久证书 / 本机默认证书 `Hakimi Local Codesign` / 首次交互式自动建证与优雅回退）、防静默降级保护以及统一签名校验（打包进 `app.asar` 供 CLI 与应用内自更新/换图标共用）。
   - `hakimi-icon-manager.js`：自包含 macOS 图标转换、实时预览渲染（支持圆角遮罩切换）、ASAR `icon.png` 替换、默认图标自动快照与多源还原（只读官方包 → 单槽 `clean-base` 缓存 → 本地快照）、APFS CoW 沙盒校验及复用的脱离式冷替换编排（`scripts/build-macos-icon.js` 与 `scripts/replace-asar-icon.js` 均委托于本模块）。
-  - `hakimi-native-edit.js`：macOS Hub 编辑命令桥接，仅处理用户主动触发的原生复制、剪切、粘贴与右键编辑菜单；Remote SSH 页面仍不获得 `clipboard-read` 权限。
+  - `hakimi-native-edit.js`：macOS Remote SSH 窗口输入框原生右键编辑菜单桥接（搭配 `hakimi-asar-packer.js` 对 `dist/menu.js` Edit 角色快捷键保留补丁），仅在用户主动触发右键时通过 `webContents` 执行剪切/复制/粘贴/全选，Remote SSH 页面仍不获得 `clipboard-read` 权限。
   - `hakimi-updater.js`：双源静默检测与沙盒试构建状态机、不兼容版本跳过与仅哈基米升级回退（缺少官方底包 URL 时去 `x-app-version` 重拉完整清单）、`dist/updater.js` 接管桥接及 macOS 菜单栏更新项同步。
   - `hakimi-upgrade-helper.js`：零外部依赖的脱离式冷替换工作进程（仅用 Node 内置模块），负责官方包守卫、零存活退出屏障、`SingletonLock` 清理、同盘 APFS 原子替换（`.prev` 失败自动回滚）、单槽位 `clean-base` 缓存晋升与干净环境 `open -n` 拉起（同时服务于双源自更新与应用内换图标，通过 `job.resultPath` 隔离结果回执）。
   - `binary-utils.js`：公共 Go `.gopclntab` 符号定位与单遍自适应 ARM64 地区解锁分析工具（兼容旧式后向循环与 1.5.28+ `checkFreeTierEligibility` `selected-tier` 门控）。

@@ -5,8 +5,15 @@
     return Boolean(el?.closest?.('[data-lexical-editor="true"][contenteditable="true"]'));
   }
 
+  function isMacRemoteSshNativeEditContext() {
+    const isMac = typeof navigator !== 'undefined' && /mac/i.test(String(navigator.platform || ''));
+    const isRemote = typeof getRemoteSshMeta === 'function' && Boolean(getRemoteSshMeta());
+    return isMac && isRemote;
+  }
+
   function initNativeEditContextMenu() {
     if (nativeEditContextMenuHandler) return;
+    if (!isMacRemoteSshNativeEditContext()) return;
     nativeEditContextMenuHandler = (event) => {
       if (!event?.isTrusted || event.defaultPrevented || !isComposerEditable(event.target)) return;
       // Leave Chromium's native context-menu event intact for the main process.
