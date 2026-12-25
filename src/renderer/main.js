@@ -284,6 +284,7 @@
   /* @INSERT_MODEL_VISIBILITY_MODULE */
   /* @INSERT_CONVERSATION_ACTIONS_MODULE */
   /* @INSERT_SIDE_QUESTION_UNREAD_MODULE */
+  /* @INSERT_DEEP_LINK_MODULE */
 
   function renderPlanDetail(ps) {
     if (!ps) return;
@@ -2424,6 +2425,7 @@
       syncSideQuestionUnreadDom();
     },
     jumpSideQuestionUnreadForTest: (parentId, sqId) => jumpToUnreadSideQuestion(parentId, null, sqId),
+    handleConversationDeepLinkForTest: (payload, opts) => handleConversationDeepLink(payload, opts),
     refreshSleepBlockerForTest: () => refreshSleepBlockerSettings(),
     refreshWindowTabsForTest: () => refreshWindowTabsSettings(),
     toggleSettingsCardForTest: (cardId, forceExpanded) => toggleSettingsCard(cardId, forceExpanded),
@@ -2492,6 +2494,7 @@
       if (typeof disposeModelVisibility === 'function') disposeModelVisibility();
       if (typeof disposeConversationActions === 'function') disposeConversationActions();
       if (typeof disposeSideQuestionUnread === 'function') disposeSideQuestionUnread();
+      if (typeof disposeDeepLinkNavigator === 'function') disposeDeepLinkNavigator();
       try { if (typeof unsubscribeHakimiUpgradeChanged === 'function') unsubscribeHakimiUpgradeChanged(); } catch {}
       host.remove();
     }
@@ -2511,6 +2514,7 @@
   if (typeof initModelVisibility === 'function') initModelVisibility();
   if (typeof initConversationActions === 'function') initConversationActions();
   if (typeof initSideQuestionUnread === 'function') initSideQuestionUnread();
+  if (typeof initDeepLinkNavigator === 'function') initDeepLinkNavigator();
   if (typeof renderModelQuotaSettingsUI === 'function') renderModelQuotaSettingsUI();
   if (typeof renderQuotaCycleSettingsUI === 'function') renderQuotaCycleSettingsUI();
   tick();

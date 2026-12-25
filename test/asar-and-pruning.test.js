@@ -289,11 +289,27 @@ test('asar-engine and packHakimiAsar preserve file-only unpacked/executable meta
 
     const mainCode = asarEngine.builtinAsar.extractFile(destAsar, 'dist/main.js').toString();
     const context = { process: { env: {} } };
+    const startupCalls = [];
     context.require = id => {
-      assert.equal(id, './hakimi-network');
-      return { initializeNetwork() { context.process.env.HTTP_PROXY = 'http://localhost:7897'; } };
+      if (id === './hakimi-network') {
+        return {
+          initializeNetwork() {
+            startupCalls.push('network');
+            context.process.env.HTTP_PROXY = 'http://localhost:7897';
+          },
+        };
+      }
+      if (id === './hakimi-deep-link') {
+        return {
+          initializeDeepLink() {
+            startupCalls.push('deep-link');
+          },
+        };
+      }
+      assert.fail(`Unexpected startup require in dist/main.js: ${id}`);
     };
     vm.runInNewContext(mainCode, context);
+    assert.deepEqual(startupCalls, ['network', 'deep-link'], 'network and deep-link hooks must run in order before original entry');
     assert.equal(context.entryProxy, 'http://localhost:7897', 'proxy must be configured before the original entry runs');
     const repacked = path.join(tmp, 'RepackedHakimi.app', 'Contents', 'Resources', 'app.asar');
     fs.cpSync(`${srcAsar}.unpacked`, `${destAsar}.unpacked`, { recursive: true });
