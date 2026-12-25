@@ -5260,6 +5260,38 @@
   } catch {}
 
 
+  let nativeEditContextMenuHandler = null;
+
+  function isComposerEditable(node) {
+    const el = node instanceof Element ? node : node?.parentElement;
+    return Boolean(el?.closest?.('[data-lexical-editor="true"][contenteditable="true"]'));
+  }
+
+  function isMacRemoteSshNativeEditContext() {
+    const isMac = typeof navigator !== 'undefined' && /mac/i.test(String(navigator.platform || ''));
+    const isRemote = typeof getRemoteSshMeta === 'function' && Boolean(getRemoteSshMeta());
+    return isMac && isRemote;
+  }
+
+  function initNativeEditContextMenu() {
+    if (nativeEditContextMenuHandler) return;
+    if (!isMacRemoteSshNativeEditContext()) return;
+    nativeEditContextMenuHandler = (event) => {
+      if (!event?.isTrusted || event.defaultPrevented || !isComposerEditable(event.target)) return;
+      // Leave Chromium's native context-menu event intact for the main process.
+      // Stop the toolkit's web menu, whose Paste action calls navigator.clipboard
+      // and is intentionally denied in Remote SSH windows.
+      event.stopImmediatePropagation?.();
+    };
+    window.addEventListener?.('contextmenu', nativeEditContextMenuHandler, true);
+  }
+
+  function disposeNativeEditContextMenu() {
+    if (!nativeEditContextMenuHandler) return;
+    window.removeEventListener?.('contextmenu', nativeEditContextMenuHandler, true);
+    nativeEditContextMenuHandler = null;
+  }
+
   // =========================================================================
   // 模块 2: 宿主布局挂载、右上角原生窗口控制区预留、渐进式宽度收缩与悬浮层定位
   // =========================================================================
@@ -21625,6 +21657,7 @@
       if (typeof disposeAccountSwitcher === 'function') disposeAccountSwitcher();
       if (typeof disposeCodeBlockRunner === 'function') disposeCodeBlockRunner();
       if (typeof disposeFileContextMenu === 'function') disposeFileContextMenu();
+      if (typeof disposeNativeEditContextMenu === 'function') disposeNativeEditContextMenu();
       if (typeof disposeModelVisibility === 'function') disposeModelVisibility();
       if (typeof disposeConversationActions === 'function') disposeConversationActions();
       if (typeof disposeSideQuestionUnread === 'function') disposeSideQuestionUnread();
@@ -21645,6 +21678,7 @@
   render();
   if (typeof initCodeBlockRunner === 'function') initCodeBlockRunner();
   if (typeof initFileContextMenu === 'function') initFileContextMenu();
+  if (typeof initNativeEditContextMenu === 'function') initNativeEditContextMenu();
   if (typeof initModelVisibility === 'function') initModelVisibility();
   if (typeof initConversationActions === 'function') initConversationActions();
   if (typeof initSideQuestionUnread === 'function') initSideQuestionUnread();

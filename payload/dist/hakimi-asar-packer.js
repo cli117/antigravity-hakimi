@@ -60,6 +60,7 @@ const PAYLOAD_FILES = [
   'hakimi-codesign.js',
   'hakimi-deep-link.js',
   'hakimi-icon-manager.js',
+  'hakimi-native-edit.js',
   'hakimi-network.js',
   'hakimi-power-save.js',
   'hakimi-ssd-mitigation.js',
@@ -102,6 +103,24 @@ function replaceUniqueRegex(source, regex, replacer, label) {
     throw new Error(`Expected unique regex anchor for ${label} (matches=${matches ? matches.length : 0})`);
   }
   return source.replace(regex, replacer);
+}
+
+function patchEditMenuShortcuts(source) {
+  // Electron stores standard editing shortcuts on the role, not necessarily
+  // on item.accelerator. Antigravity's focus-aware replacement drops the role.
+  const factory = /^function createPageCommandMenuItem\(item, command\) \{[\s\S]*?^\}/m;
+  const editMenu = /^function configureEditMenu\(appMenu\) \{[\s\S]*?^\}/m;
+  const acceleratorProp = '...(item.accelerator ? { accelerator: item.accelerator } : {}),';
+  const editCall = 'return command ? createPageCommandMenuItem(item, command) : item;';
+  if (source.match(factory)?.[0].split(acceleratorProp).length !== 2 ||
+      source.match(editMenu)?.[0].split(editCall).length !== 2) return source;
+
+  return source
+    .replace(factory, (body) => body
+      .replace('(item, command)', '(item, command, accelerator = item.accelerator)')
+      .replace(acceleratorProp, '...(accelerator ? { accelerator } : {}),'))
+    .replace(editMenu, (body) => body.replace(editCall,
+      'return command ? createPageCommandMenuItem(item, command, item.accelerator ?? item.getDefaultRoleAccelerator?.()) : item;'));
 }
 
 function collectAsarEntries(node, prefix = '', dirs = new Set(), files = new Map()) {
@@ -358,6 +377,16 @@ function packHakimiAsar(rawOpts = {}) {
       }
     }
 
+    // Restore native Edit accelerators without changing the focus routing.
+    const menuPath = path.join(workDir, 'dist', 'menu.js');
+    if (fs.existsSync(menuPath)) {
+      const rawMenu = fs.readFileSync(menuPath, 'utf8');
+      const patchedMenu = patchEditMenuShortcuts(rawMenu);
+      if (patchedMenu !== rawMenu && validateSyntax(patchedMenu, 'dist/menu.js')) {
+        fs.writeFileSync(menuPath, patchedMenu, 'utf8');
+      }
+    }
+
     // 3. Copy payload files into workDir/dist (using Buffer read/write so virtual app.asar sources work reliably)
     for (const rel of PAYLOAD_FILES) {
       const srcFile = path.join(payloadDistDir, rel);
@@ -459,5 +488,6 @@ function packHakimiAsar(rawOpts = {}) {
 module.exports = {
   PAYLOAD_FILES,
   packHakimiAsar,
+  patchEditMenuShortcuts,
   verifyHeaderMetadataPreserved,
 };

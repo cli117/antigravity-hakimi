@@ -11,6 +11,7 @@ const { execFileSync, spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const asarEngine = require(path.join(ROOT, 'payload', 'dist', 'asar-engine.js'));
 const { packHakimiAsar } = require(path.join(ROOT, 'scripts', 'pack-hakimi-asar.js'));
+const { patchEditMenuShortcuts } = require(path.join(ROOT, 'payload', 'dist', 'hakimi-asar-packer.js'));
 const { buildMacosIcon } = require(path.join(ROOT, 'scripts', 'build-macos-icon.js'));
 const { replaceAsarIcon } = require(path.join(ROOT, 'scripts', 'replace-asar-icon.js'));
 const meterCore = require(path.join(ROOT, 'payload', 'dist', 'meter-core.js'));
@@ -85,6 +86,47 @@ function collectJsFiles(dir) {
   }
   return out;
 }
+
+test('Edit menu replacements keep Electron role shortcuts and focus-aware commands', () => {
+  const source = `
+function createPageCommandMenuItem(item, command) {
+    return new electron_1.MenuItem({
+        label: item.label,
+        ...(item.accelerator ? { accelerator: item.accelerator } : {}),
+        click: (_menuItem, focusedWindow) => {
+            resolvePageCommandTarget(focusedWindow)?.[command]();
+        },
+    });
+}
+function configureEditMenu(appMenu) {
+    const item = appMenu;
+    const command = item.role;
+    return command ? createPageCommandMenuItem(item, command) : item;
+}
+function viewReload(item) {
+    return createPageCommandMenuItem(item, 'reload');
+}
+`;
+  const patched = patchEditMenuShortcuts(source);
+  assert.notEqual(patched, source);
+  assert.equal(patchEditMenuShortcuts(patched), patched);
+  const called = [];
+  const { configureEditMenu, viewReload } = vm.runInNewContext(
+    patched + '\n({ configureEditMenu, viewReload })',
+    {
+      electron_1: { MenuItem: function (options) { Object.assign(this, options); } },
+      resolvePageCommandTarget: (window) => ({ copy: () => called.push(window) }),
+    }
+  );
+  const copy = configureEditMenu({ role: 'copy', getDefaultRoleAccelerator: () => 'CommandOrControl+C' });
+  const paste = configureEditMenu({ role: 'paste', accelerator: 'Cmd+Shift+V', getDefaultRoleAccelerator: () => 'CommandOrControl+V' });
+  assert.equal(copy.accelerator, 'CommandOrControl+C');
+  assert.equal(paste.accelerator, 'Cmd+Shift+V');
+  assert.equal(viewReload({ getDefaultRoleAccelerator: () => 'CommandOrControl+R' }).accelerator, undefined);
+  copy.click(copy, 'focused-window');
+  assert.deepEqual(called, ['focused-window']);
+  assert.equal(patchEditMenuShortcuts(source.replace('function configureEditMenu', 'function upstreamEditMenu')), source.replace('function configureEditMenu', 'function upstreamEditMenu'));
+});
 
 test('all JS files in payload/dist, scripts, and src/renderer pass vm.Script syntax check', () => {
   const jsFiles = [

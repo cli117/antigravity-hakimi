@@ -105,6 +105,7 @@
   }
 
   /* @INSERT_COLORS_MODULE */
+  /* @INSERT_NATIVE_EDIT_MODULE */
   /* @INSERT_TOPBAR_LAYOUT_MODULE */
 
   // =========================================================================
@@ -2491,6 +2492,7 @@
       if (typeof disposeAccountSwitcher === 'function') disposeAccountSwitcher();
       if (typeof disposeCodeBlockRunner === 'function') disposeCodeBlockRunner();
       if (typeof disposeFileContextMenu === 'function') disposeFileContextMenu();
+      if (typeof disposeNativeEditContextMenu === 'function') disposeNativeEditContextMenu();
       if (typeof disposeModelVisibility === 'function') disposeModelVisibility();
       if (typeof disposeConversationActions === 'function') disposeConversationActions();
       if (typeof disposeSideQuestionUnread === 'function') disposeSideQuestionUnread();
@@ -2511,6 +2513,7 @@
   render();
   if (typeof initCodeBlockRunner === 'function') initCodeBlockRunner();
   if (typeof initFileContextMenu === 'function') initFileContextMenu();
+  if (typeof initNativeEditContextMenu === 'function') initNativeEditContextMenu();
   if (typeof initModelVisibility === 'function') initModelVisibility();
   if (typeof initConversationActions === 'function') initConversationActions();
   if (typeof initSideQuestionUnread === 'function') initSideQuestionUnread();
