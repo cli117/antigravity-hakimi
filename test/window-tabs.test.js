@@ -1040,6 +1040,222 @@ test('fallback timeout and closed transitioning anchor never leave deferred wind
   });
 });
 
+test('desktop tab merge defers show=false, clears isMaximized, preserves preferredAnchor, and focuses merged tab', () => {
+  withTempStateDir(() => {
+    windowTabs.saveWindowTabsSettings({ mode: 'all' }, { platform: 'darwin' });
+    const wins = [];
+    const electron = makeFakeElectron(wins);
+
+    const tab1 = makeFakeWindow({
+      isBase: true,
+      title: '对话 A - 随记 - Antigravity',
+      tabbingIdentifier: windowTabs.TAB_GROUP_ALL,
+      bounds: { x: 120, y: 80, width: 1365, height: 749 },
+      focused: true,
+    });
+    wins.push(tab1);
+    windowTabs.attachWindowToTabGroup(tab1, { platform: 'darwin', electron, options: {} });
+
+    const tab2 = makeFakeWindow({
+      isBase: true,
+      title: '对话 B - 随记 - Antigravity',
+      tabbingIdentifier: windowTabs.TAB_GROUP_ALL,
+      bounds: { x: 120, y: 80, width: 1365, height: 749 },
+      focused: false,
+    });
+    wins.push(tab2);
+    windowTabs.attachWindowToTabGroup(tab2, { platform: 'darwin', electron, options: {} });
+    assert.equal(tab2.isFocused(), true);
+
+    // Keep tab2 focused (isFocused() === true) while giving tab1 a higher lastFocusMap timestamp,
+    // so after tab2.blur() findTabGroupAnchor() picks tab1 and preferredAnchor is genuinely exercised.
+    tab1.emit('focus');
+    assert.equal(tab1.isFocused(), false);
+    assert.equal(tab2.isFocused(), true);
+    // Simulate clicking '+' from focused tab2 with persisted isMaximized: true
+    const newInitialState = { x: 144, y: 104, width: 1200, height: 700, isMaximized: true, isFullScreen: false };
+    const newOpts = {
+      title: 'Antigravity',
+      titleBarStyle: 'hidden',
+      trafficLightPosition: { x: 12, y: 12 },
+      x: 144,
+      y: 104,
+      width: 1200,
+      height: 700,
+      webPreferences: {},
+    };
+    assert.equal(
+      windowTabs.applyWindowTabOptions(newOpts, {
+        platform: 'darwin',
+        electron,
+        options: { cascade: true },
+        initialWindowState: newInitialState,
+      }),
+      true
+    );
+    // Desktop merge must suppress initial show to prevent AppKit auto-tabbing double-add
+    assert.equal(newOpts.show, false);
+    assert.equal(newInitialState.isMaximized, false);
+    assert.equal(newInitialState.isFullScreen, false);
+    // Geometry still aligns to the desktop anchor
+    assert.equal(newOpts.x, 120);
+    assert.equal(newOpts.y, 80);
+    assert.equal(newOpts.width, 1365);
+    assert.equal(newOpts.height, 749);
+
+    // Even if focus momentarily blurs between applyWindowTabOptions and attachWindowToTabGroup,
+    // preferredAnchor keeps the merge pinned to tab2 rather than drifting to tab1.
+    tab2.blur();
+    const newWin = makeFakeWindow({
+      isBase: true,
+      title: newOpts.title,
+      tabbingIdentifier: newOpts.tabbingIdentifier,
+      visible: false,
+    });
+    wins.push(newWin);
+    assert.equal(
+      windowTabs.attachWindowToTabGroup(newWin, {
+        platform: 'darwin',
+        electron,
+        options: { cascade: true },
+        windowOptions: newOpts,
+        initialWindowState: newInitialState,
+      }),
+      true
+    );
+    assert.deepEqual(tab2.tabbed, [newWin]);
+    assert.deepEqual(tab1.tabbed, [tab2]);
+    assert.equal(newWin.isVisible(), true);
+    assert.equal(newWin.getShowCalls(), 1);
+    assert.ok(newWin.getFocusCalls() >= 1);
+    assert.equal(newWin.isFocused(), true);
+  });
+});
+
+test('tabbed windows refresh NSWindow title past Electron dedup on title change, focus, merge, and sibling close', async () => {
+  await withTempStateDir(async () => {
+    windowTabs.saveWindowTabsSettings({ mode: 'all', alwaysShowTabBar: false }, { platform: 'darwin' });
+    const wins = [];
+    const electron = makeFakeElectron(wins);
+
+    function attachTitleSpy(win) {
+      const calls = [];
+      const baseSet = win.setTitle.bind(win);
+      // Mirror Electron NativeWindow::SetTitle dedup (`if (title === GetTitle()) return;`)
+      win.setTitle = (next) => {
+        const s = String(next);
+        if (s === win.getTitle()) return;
+        calls.push(s);
+        baseSet(s);
+      };
+      return calls;
+    }
+
+    const winA = makeFakeWindow({
+      isBase: true,
+      title: '旧会话 - 随记 - Antigravity',
+      tabbingIdentifier: windowTabs.TAB_GROUP_ALL,
+      focused: true,
+    });
+    const callsA = attachTitleSpy(winA);
+    wins.push(winA);
+    windowTabs.attachWindowToTabGroup(winA, {
+      platform: 'darwin',
+      electron,
+      options: {},
+      titleRefreshDelayMs: 10,
+    });
+
+    // Single standalone window (<= 1 live window in group) must skip redundant title nudges
+    winA.setTitle('新会话 - 随记 - Antigravity');
+    assert.equal(winA.getTitle(), '新会话 - 随记 - Antigravity');
+    assert.deepEqual(callsA, ['新会话 - 随记 - Antigravity']);
+
+    await new Promise((r) => setTimeout(r, 35));
+    assert.deepEqual(callsA, ['新会话 - 随记 - Antigravity']);
+
+    callsA.length = 0;
+    winA.emit('focus');
+    await new Promise((r) => setTimeout(r, 35));
+    assert.deepEqual(callsA, []);
+
+    // Adding a sibling SSH tab enters multi-tab mode (> 1 live window) and enables KVO title refresh
+    const winB = makeFakeWindow({
+      title: 'Antigravity (SSH: gpu-01)',
+      tabbingIdentifier: windowTabs.TAB_GROUP_ALL,
+    });
+    const callsB = attachTitleSpy(winB);
+    wins.push(winB);
+    windowTabs.attachWindowToTabGroup(winB, {
+      platform: 'darwin',
+      electron,
+      options: { additionalArguments: ['--agy-backend=ssh'], titleSuffix: ' (SSH: gpu-01)' },
+      badge: ' (SSH: gpu-01)',
+      titleRefreshDelayMs: 10,
+    });
+    await new Promise((r) => setTimeout(r, 35));
+
+    // In multi-tab mode, updating local tab title and focusing trigger debounced KVO refresh pairs
+    callsA.length = 0;
+    winA.setTitle('切到会话 B - 随记 - Antigravity');
+    assert.equal(winA.getTitle(), '切到会话 B - 随记 - Antigravity');
+    await new Promise((r) => setTimeout(r, 35));
+    assert.deepEqual(callsA, [
+      '切到会话 B - 随记 - Antigravity',
+      '切到会话 B - 随记 - Antigravity ',
+      '切到会话 B - 随记 - Antigravity',
+    ]);
+
+    callsA.length = 0;
+    winA.emit('focus');
+    await new Promise((r) => setTimeout(r, 35));
+    assert.deepEqual(callsA, [
+      '切到会话 B - 随记 - Antigravity ',
+      '切到会话 B - 随记 - Antigravity',
+    ]);
+
+    winB.setTitle('排查任务 (SSH: gpu-01)');
+    assert.equal(winB.getTitle(), 'SSH: gpu-01 · 排查任务');
+
+    await new Promise((r) => setTimeout(r, 35));
+    assert.equal(winB.getTitle(), 'SSH: gpu-01 · 排查任务');
+    assert.equal(callsB[callsB.length - 1], 'SSH: gpu-01 · 排查任务');
+    assert.equal(callsB[callsB.length - 2], 'SSH: gpu-01 · 排查任务 ');
+
+    // Closing sibling tab performs a single settled KVO title refresh pass (at 80ms + 10ms)
+    callsA.length = 0;
+    winB.destroy();
+    await new Promise((r) => setTimeout(r, 130));
+    assert.equal(winA.getTitle(), '切到会话 B - 随记 - Antigravity');
+    assert.deepEqual(callsA, [
+      '切到会话 B - 随记 - Antigravity ',
+      '切到会话 B - 随记 - Antigravity',
+    ]);
+
+    // Explicit windowOptions.show=false without suppressedShow must not steal focus on merge
+    const hiddenOpts = { show: false, webPreferences: {} };
+    const winHidden = makeFakeWindow({
+      isBase: true,
+      title: 'Hidden Dev Window',
+      tabbingIdentifier: windowTabs.TAB_GROUP_ALL,
+      visible: false,
+      focused: false,
+    });
+    const prevAddTabbed = winA.addTabbedWindow;
+    winA.addTabbedWindow = (child) => { winA.tabbed.push(child); };
+    wins.push(winHidden);
+    windowTabs.attachWindowToTabGroup(winHidden, {
+      platform: 'darwin',
+      electron,
+      options: {},
+      windowOptions: hiddenOpts,
+      titleRefreshDelayMs: 10,
+    });
+    winA.addTabbedWindow = prevAddTabbed;
+    assert.equal(winHidden.getFocusCalls(), 0);
+  });
+});
+
 test('non-darwin platforms safely no-op and report supported=false', () => {
   withTempStateDir(() => {
     const opts = { titleBarStyle: 'hidden', trafficLightPosition: { x: 12, y: 12 }, webPreferences: {} };
