@@ -31,6 +31,8 @@ const {
   isUpdaterWrappedSource,
   cleanMainNetworkSource,
   injectMainNetworkSource,
+  cleanMainDeepLinkSource,
+  injectMainDeepLinkSource,
   cleanUtilsSource,
   cleanPreloadSource,
   cleanSshBootstrapSource,
@@ -56,6 +58,7 @@ const PAYLOAD_FILES = [
   'hakimi-asar-packer.js',
   'hakimi-builder.js',
   'hakimi-codesign.js',
+  'hakimi-deep-link.js',
   'hakimi-icon-manager.js',
   'hakimi-native-edit.js',
   'hakimi-network.js',
@@ -222,12 +225,20 @@ function packHakimiAsar(rawOpts = {}) {
       .split(path.sep)
       .join('/');
     const networkModule = relNetworkModule.startsWith('.') ? relNetworkModule : `./${relNetworkModule}`;
+    const relDeepLinkModule = path
+      .relative(path.dirname(mainPath), path.join(workDir, 'dist', 'hakimi-deep-link'))
+      .split(path.sep)
+      .join('/');
+    const deepLinkModule = relDeepLinkModule.startsWith('.') ? relDeepLinkModule : `./${relDeepLinkModule}`;
     const rawMain = fs.readFileSync(mainPath, 'utf8');
-    const injectedMain = injectMainNetworkSource(rawMain, networkModule);
+    const injectedMain = injectMainNetworkSource(
+      injectMainDeepLinkSource(rawMain, deepLinkModule),
+      networkModule
+    );
     if (!validateSyntax(injectedMain, pkg.main)) {
       throw new Error(`Syntax validation failed for injected ${pkg.main}`);
     }
-    if (!validateSyntax(cleanMainNetworkSource(injectedMain), `${pkg.main} (cleaned)`)) {
+    if (!validateSyntax(cleanMainNetworkSource(cleanMainDeepLinkSource(injectedMain)), `${pkg.main} (cleaned)`)) {
       throw new Error(`Syntax validation failed for round-trip cleaned ${pkg.main}`);
     }
     fs.writeFileSync(mainPath, injectedMain, 'utf8');

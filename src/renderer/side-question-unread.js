@@ -298,10 +298,11 @@
     return cur;
   }
 
-  function collectSideQuestionGraph(st) {
+  function collectSideQuestionGraph(st, options = {}) {
     const sqToParent = new Map();
     const parentToSqs = new Map();
     if (!st || typeof st !== 'object') return { sqToParent, parentToSqs };
+    const includeArchived = Boolean(options?.includeArchived);
 
     const summaries = st.trajectorySummaries?.summaries || {};
     const extSummaries = st.trajectorySummaries?.externalSummaries || {};
@@ -312,7 +313,7 @@
       const rootParentId = resolveRootParentId(st, ownerId);
       if (!rootParentId) return;
       const rootSum = getSummary(rootParentId);
-      if (rootSum?.annotations?.archived === true) return;
+      if (!includeArchived && rootSum?.annotations?.archived === true) return;
       const existing = sqToParent.get(sqId);
       const cleanTitle = (typeof title === 'string' && title.trim()) || existing?.title || '';
       sqToParent.set(sqId, {
