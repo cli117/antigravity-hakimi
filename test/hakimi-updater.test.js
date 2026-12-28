@@ -1261,8 +1261,8 @@ test('renderer shows topbar upgrade button strictly on ready, displays diagnosti
         },
         getModulesStatus: async () => ({
           ok: true,
-          data: { modules: { meter: { enabled: true }, chinese: { enabled: true, language: 'zh-CN' } } },
-          disk: { found: true, chinese: true, chineseReady: true, meterReady: true },
+          data: { modules: { meter: { enabled: true } } },
+          disk: { found: true, meterReady: true },
           versionSync: sb.__mockVersionSync || { officialVersion: '2.34.0', hakimiVersion: '2.35.1', outdated: false, hakimiAhead: true },
         }),
         getHakimiUpgradeStatus: async () => ({ ok: true, supported: true, status: 'idle', ready: false }),

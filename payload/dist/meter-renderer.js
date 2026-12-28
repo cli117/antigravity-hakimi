@@ -2188,33 +2188,7 @@
           </div>
         </div>
 
-        <!-- 1. 客户端界面语言 (哈基米) -->
-        <div class="ctx-settings-card" id="client-lang-card" data-collapsed="true">
-          <button id="btn-collapse-client-lang" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="client-lang-body">
-            <span class="ctx-settings-card-title" data-i18n="settings.clientLang.title">🖥️ 客户端界面语言（哈基米）</span>
-            <span class="ctx-settings-card-hdr-right">
-              <span id="chinese-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
-              <span class="ctx-settings-card-chevron" aria-hidden="true">▾</span>
-            </span>
-          </button>
-          <div id="client-lang-body" class="ctx-settings-card-body" hidden>
-            <div id="chinese-status-desc" class="ctx-settings-card-desc" data-i18n="settings.clientLang.detecting">正在检测桌面端汉化运行状态…</div>
-            <div class="ctx-segmented ctx-lang-segmented" id="client-lang-segmented" role="group" aria-label="客户端界面语言" data-i18n-aria="settings.clientLang.aria">
-              <button id="btn-client-lang-zh-CN" class="ctx-seg-btn" type="button" data-client-lang="zh-CN">简体中文</button>
-              <button id="btn-client-lang-en" class="ctx-seg-btn" type="button" data-client-lang="en">English</button>
-            </div>
-            <div id="client-lang-license-note" class="ctx-client-lang-note" data-i18n="settings.clientLang.licenseNote">说明：此设置控制桌面端壳层，与顶部插件面板语言相互独立。切换客户端语言在保存后需重启客户端完全生效。</div>
-            <div class="ctx-settings-card-actions">
-              <button id="btn-toggle-chinese-module" class="unlock-btn unlock-btn-primary" type="button" data-i18n="settings.clientLang.toggle">切换汉化状态</button>
-              <button id="btn-client-lang-restart" class="unlock-btn unlock-btn-secondary" type="button" hidden data-i18n="models.restartBtn">重启客户端使设置生效</button>
-            </div>
-            <div id="client-lang-result" class="unlock-result-box" style="display:none;">
-              <div id="client-lang-result-text" class="unlock-result-text"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. agy CLI 地区解锁 -->
+        <!-- agy CLI 地区解锁 -->
         <div class="ctx-settings-card" id="cli-unlock-card" data-collapsed="true">
           <button id="btn-collapse-cli-unlock" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="cli-unlock-body">
             <span class="ctx-settings-card-title" data-i18n="settings.cliUnlock.title">⌨️ agy CLI 地区解锁</span>
@@ -2396,12 +2370,6 @@
               </button>
             </label>
           </div>
-        </div>
-
-        <!-- 保留：兼容隐藏旧中文折叠触发节点 -->
-        <div id="chinese-i18n-drawer" hidden>
-          <button id="btn-toggle-chinese" type="button" hidden></button>
-          <div id="chinese-drawer-body" style="display:none;"><span id="chinese-drawer-arrow"></span></div>
         </div>
 
         <!-- 6. 面板背景与指标颜色自定义 -->
@@ -3282,12 +3250,6 @@
     'settings.panelLang.desc': { 'zh-CN': '控制 Context Meter 面板、按钮、图表与提示文字。切换立即生效并保存，重启后保留；不改写上下文长度，不触发重启。', 'zh-TW': '控制 Context Meter 面板、按鈕、圖表與提示文字。切換立即生效並儲存，重啟後保留；不改寫上下文長度，不觸發重啟。', en: 'Controls Context Meter UI, charts, and messages. Applies and saves immediately without changing context limits or restarting.' },
     'settings.panelLang.saved': { 'zh-CN': '已切换并保存', 'zh-TW': '已切換並儲存', en: 'Saved' },
     'settings.panelLang.saveLocal': { 'zh-CN': '已切换（仅本地生效）', 'zh-TW': '已切換（僅本機生效）', en: 'Applied locally' },
-    'settings.clientLang.title': { 'zh-CN': '🖥️ 客户端界面语言（Antigravity 本身）', 'zh-TW': '🖥️ 用戶端介面語言（Antigravity 本身）', en: '🖥️ Client UI Language (Antigravity)' },
-    'settings.clientLang.aria': { 'zh-CN': '客户端界面语言', 'zh-TW': '用戶端介面語言', en: 'Client UI language' },
-    'settings.clientLang.statusLabel': { 'zh-CN': '客户端当前语言与生效方式', 'zh-TW': '用戶端目前語言與生效方式', en: 'Client language status & apply behavior' },
-    'settings.clientLang.licenseNote': { 'zh-CN': '说明：此设置控制本机 Antigravity 客户端界面（启用内置官方简体中文语言包），与上方插件面板语言相互独立。切换后需重启或刷新客户端生效；Remote SSH 窗口不受此设置影响。', 'zh-TW': '說明：此設定控制本機 Antigravity 用戶端介面（啟用內建官方簡體中文語言包），與上方外掛面板語言相互獨立。切換後需重新啟動或重新整理用戶端生效；Remote SSH 視窗不受此設定影響。', en: 'Note: Controls the local Antigravity client UI using the bundled official zh-CN locale pack, independent from Panel Language. Restart or reload to apply; Remote SSH windows are not affected.' },
-    'settings.clientLang.sourceLabel': { 'zh-CN': '汉化方案来源：', 'zh-TW': '中文化方案來源：', en: 'Localization source:' },
-    'settings.clientLang.sourceValue': { 'zh-CN': 'Antigravity 官方内置语言包', 'zh-TW': 'Antigravity 官方內建語言包', en: 'Antigravity built-in locale pack' },
     'settings.colors.title': { 'zh-CN': '🎨 指标与背景颜色自定义（默认跟随主题）', 'zh-TW': '🎨 指標與背景顏色自訂（預設跟隨主題）', en: '🎨 Metric & Background Colors (Follow Theme)' },
     'settings.colors.panelBg': { 'zh-CN': '面板与菜单统一背景色（0级跟随 / 自定义）', 'zh-TW': '面板與選單統一背景色（0 級跟隨 / 自訂）', en: 'Panel & menu background (Auto / Custom)' },
     'settings.colors.ringUsed': { 'zh-CN': '圆环已用部分', 'zh-TW': '圓環已用部分', en: 'Ring used' },
@@ -3361,27 +3323,8 @@
     'theme.lightTitle': { 'zh-CN': '当前主题：浅色模式 (固定)\n点击切换为：深色模式', 'zh-TW': '目前主題：淺色模式 (固定)\n點擊切換為：深色模式', en: 'Theme: Light (Fixed)\nClick to switch to Dark' },
     'theme.darkTitle': { 'zh-CN': '当前主题：深色模式 (固定)\n点击切换为：跟随宿主', 'zh-TW': '目前主題：深色模式 (固定)\n點擊切換為：跟隨宿主', en: 'Theme: Dark (Fixed)\nClick to switch to Follow IDE' },
 
-    // 模块状态（客户端语言 / 代理）
+    // 模块状态（代理 / 窗口 / 防休眠）
     'mod.readFail': { 'zh-CN': '⚠️ 读取失败', 'zh-TW': '⚠️ 讀取失敗', en: '⚠️ Read Failed' },
-    'mod.readErr': { 'zh-CN': '⚠️ 读取异常', 'zh-TW': '⚠️ 讀取異常', en: '⚠️ Read Error' },
-    'mod.processing': { 'zh-CN': '正在处理…', 'zh-TW': '正在處理…', en: 'Processing…' },
-    'mod.zh.failDetect': { 'zh-CN': '检测汉化状态失败: {err}', 'zh-TW': '偵測中文化狀態失敗: {err}', en: 'Failed to detect client language status: {err}' },
-    'mod.zh.errDetect': { 'zh-CN': '检测汉化状态异常: {err}', 'zh-TW': '偵測中文化狀態異常: {err}', en: 'Error detecting client language status: {err}' },
-    'mod.zh.badgeRestartEn': { 'zh-CN': '⏳ 需重启恢复英文', 'zh-TW': '⏳ 需重啟恢復英文', en: '⏳ Restart for English' },
-    'mod.zh.badgeOffReady': { 'zh-CN': '⚪ 已关闭 (官方英文)', 'zh-TW': '⚪ 已關閉 (官方英文)', en: '⚪ English (Active)' },
-    'mod.zh.badgeNotInstalled': { 'zh-CN': '⚪ 官方英文 (未就绪)', 'zh-TW': '⚪ 官方英文 (未就緒)', en: '⚪ English (Default)' },
-    'mod.zh.badgeActive': { 'zh-CN': '🟢 已生效', 'zh-TW': '🟢 已生效', en: '🟢 zh-CN Active' },
-    'mod.zh.badgeNotInjected': { 'zh-CN': '⚠️ 钩子缺失', 'zh-TW': '⚠️ 鉤子缺失', en: '⚠️ Not Ready' },
-    'mod.zh.badgePendingRestart': { 'zh-CN': '⏳ 待重启客户端生效', 'zh-TW': '⏳ 待重啟用戶端生效', en: '⏳ Restart Required' },
-    'mod.zh.descRestartEn': { 'zh-CN': '已切换为官方英文；当前窗口仍使用已加载的中文语言包，重启或刷新客户端后生效。', 'zh-TW': '已切換為官方英文；目前視窗仍使用已載入的中文語言包，重新啟動或重新整理用戶端後生效。', en: 'Switched to English; current window still uses the loaded zh-CN pack. Restart or reload to apply.' },
-    'mod.zh.descOffReady': { 'zh-CN': '客户端当前保持官方原生英文（切换为简体中文并重启或刷新即可加载官方内置语言包）。', 'zh-TW': '用戶端目前保持官方原生英文（切換為簡體中文並重新啟動或重新整理即可載入官方內建語言包）。', en: 'Client is running native English (switch to zh-CN and restart or reload to load the built-in official pack).' },
-    'mod.zh.descOffNotInstalled': { 'zh-CN': '客户端语言切换钩子未就绪，保持官方原生英文界面。', 'zh-TW': '用戶端語言切換鉤子未就緒，保持官方原生英文介面。', en: 'Client locale hook is not ready; running native English.' },
-    'mod.zh.descActive': { 'zh-CN': '客户端简体中文运行中：已加载 Antigravity 官方内置简体中文语言包。', 'zh-TW': '用戶端簡體中文執行中：已載入 Antigravity 官方內建簡體中文語言包。', en: 'Client zh-CN localization is active using the built-in official locale pack.' },
-    'mod.zh.descNeedInject': { 'zh-CN': '配置已开启简体中文，但当前磁盘 ASAR 缺少官方语言包切换钩子；请重新运行 bash ./build-hakimi.sh 重建 哈基米.app。', 'zh-TW': '設定已開啟簡體中文，但目前磁碟 ASAR 缺少官方語言包切換鉤子；請重新執行 bash ./build-hakimi.sh 重建 哈基米.app。', en: 'zh-CN is enabled in config, but ASAR lacks the official locale hook. Rebuild with: bash ./build-hakimi.sh' },
-    'mod.zh.descPendingRestart': { 'zh-CN': '简体中文配置已开启；重启或刷新客户端后加载官方内置语言包（需 Antigravity 2.41.1+）。', 'zh-TW': '簡體中文設定已開啟；重新啟動或重新整理用戶端後載入官方內建語言包（需 Antigravity 2.41.1+）。', en: 'zh-CN is enabled; restart or reload Antigravity to load the built-in official locale pack (requires Antigravity 2.41.1+).' },
-    'mod.zh.btnDisable': { 'zh-CN': '切换为官方英文 (需重启)', 'zh-TW': '切換為官方英文 (需重啟)', en: 'Switch to English (Restart)' },
-    'mod.zh.btnEnable': { 'zh-CN': '切换为简体中文 (需重启)', 'zh-TW': '切換為簡體中文 (需重啟)', en: 'Switch to 简体中文 (Restart)' },
-    'mod.zh.toggleFail': { 'zh-CN': '切换客户端语言失败', 'zh-TW': '切換用戶端語言失敗', en: 'Failed to switch client language' },
 
     // 模型卡片与列表细节
     'models.list.currentTag': { 'zh-CN': '当前', 'zh-TW': '目前', en: 'Current' },
@@ -3971,8 +3914,6 @@
       'speed.barSvg.aria': { 'zh-CN': '各模型与档位速度对比柱状图', 'zh-TW': '各模型與檔位速度對比長條圖', en: 'Model & effort speed comparison bar chart' },
       'speed.lineSvg.aria': { 'zh-CN': '所选模型与档位历史输出速度折线图', 'zh-TW': '所選模型與檔位歷史輸出速度折線圖', en: 'Selected model & effort speed trend line chart' },
       'settings.common.reading': { 'zh-CN': '读取中…', 'zh-TW': '讀取中…', en: 'Loading…' },
-      'settings.clientLang.detecting': { 'zh-CN': '正在检测桌面端汉化运行状态…', 'zh-TW': '正在偵測桌面端漢化執行狀態…', en: 'Checking desktop localization status…' },
-      'settings.clientLang.toggle': { 'zh-CN': '切换汉化状态', 'zh-TW': '切換漢化狀態', en: 'Toggle Localization' },
 
       // 模型查看提示 & 状态扩展 & 重启交互
       'panel.ctx.viewModelHint': { 'zh-CN': '仅查看模型配置；在此切换不会改变发送模型', 'zh-TW': '僅檢視模型設定；在此切換不會改變發送模型', en: 'Inspect model config only; does not change active chat model' },
@@ -16491,7 +16432,6 @@
     }
   } catch {}
   let isContextSettingsView = activeContextTab === 'settings';
-  let needsRestartAfterApply = false;
   let restartTimeoutTimer = null;
   let hostSupportsRestart = true;
 
@@ -17786,7 +17726,7 @@
   void refreshWindowTabsSettings();
 
   // -------------------------------------------------------------
-  // 模块 1.5: 插件面板语言 (Context Meter) 与客户端语言 (Antigravity)
+  // 模块 1.5: 插件面板语言 (Context Meter)
   // -------------------------------------------------------------
   const panelLangBtns = {
     'zh-CN': el('btn-panel-lang-zh-CN'),
@@ -17799,8 +17739,6 @@
     en: el('btn-top-lang-en')
   };
   const panelLangSaveBadge = el('panel-lang-save-badge');
-  const btnClientLangZhCn = el('btn-client-lang-zh-CN');
-  const btnClientLangEn = el('btn-client-lang-en');
 
   function syncPanelLanguageButtons(lang) {
     const normalized = normalizePanelLanguage(lang);
@@ -17818,19 +17756,6 @@
       else removeClass(btn, 'active');
       btn.setAttribute?.('aria-pressed', String(active));
       btn.setAttribute?.('aria-selected', String(active));
-    }
-  }
-
-  function syncClientLanguageButtons() {
-    if (btnClientLangZhCn) {
-      if (currentChineseEnabled) addClass(btnClientLangZhCn, 'active');
-      else removeClass(btnClientLangZhCn, 'active');
-      btnClientLangZhCn.setAttribute?.('aria-pressed', String(currentChineseEnabled));
-    }
-    if (btnClientLangEn) {
-      if (!currentChineseEnabled) addClass(btnClientLangEn, 'active');
-      else removeClass(btnClientLangEn, 'active');
-      btnClientLangEn.setAttribute?.('aria-pressed', String(!currentChineseEnabled));
     }
   }
 
@@ -17879,10 +17804,8 @@
       }
     } catch {}
     try {
-      if (isChineseExpanded || isContextSettingsView) {
-        void refreshModulesDisplay();
-      }
       if (isContextSettingsView) {
+        void refreshModulesDisplay();
         void refreshCliUnlockDisplay();
         void refreshHakimiUpgradeStatus();
         void refreshHakimiIconStatus();
@@ -17948,45 +17871,8 @@
     });
   }
 
-  // 模块 2: 客户端界面汉化 (官方语言包)
+  // 版本同步横幅状态检测
   // -------------------------------------------------------------
-  const clientLangCard = el('client-lang-card');
-  const btnToggleChinese = el('btn-toggle-chinese');
-  const chineseDrawerBody = el('chinese-drawer-body');
-  const chineseDrawerArrow = el('chinese-drawer-arrow');
-  const chineseBadge = el('chinese-badge');
-  const chineseStatusDesc = el('chinese-status-desc');
-  const btnToggleChineseModule = el('btn-toggle-chinese-module');
-  if (clientLangCard && typeof getRemoteSshMeta === 'function') {
-    clientLangCard.hidden = Boolean(getRemoteSshMeta());
-  }
-
-  let isChineseExpanded = false;
-  let currentChineseEnabled = false;
-
-  btnToggleChinese?.addEventListener('click', () => {
-    isChineseExpanded = !isChineseExpanded;
-    if (chineseDrawerBody) chineseDrawerBody.style.display = isChineseExpanded ? 'block' : 'none';
-    if (chineseDrawerArrow) chineseDrawerArrow.textContent = isChineseExpanded ? t('drawer.collapse') : t('drawer.expand');
-    btnToggleChinese?.setAttribute('aria-expanded', String(isChineseExpanded));
-    if (isChineseExpanded) {
-      void refreshModulesDisplay();
-    }
-  });
-
-  const btnClientLangRestart = el('btn-client-lang-restart');
-  const clientLangResultBox = el('client-lang-result');
-  const clientLangResultText = el('client-lang-result-text');
-
-  function showClientLangResult(ok, message) {
-    if (!clientLangResultBox || !clientLangResultText) return;
-    clientLangResultBox.style.display = 'block';
-    clientLangResultBox.className = `unlock-result-box ${ok ? 'result-success' : 'result-error'}`;
-    clientLangResultText.textContent = message;
-  }
-
-  btnClientLangRestart?.addEventListener('click', openClientRestartConfirmFlow);
-
   let lastVersionSyncState = null;
 
   function renderVersionSyncBanner(vs = lastVersionSyncState) {
@@ -18006,154 +17892,13 @@
   }
 
   async function refreshModulesDisplay() {
-    if (clientLangCard && typeof getRemoteSshMeta === 'function') {
-      clientLangCard.hidden = Boolean(getRemoteSshMeta());
-    }
     try {
       const res = await invokeModulesApi('status');
-      if (!res || !res.ok || !res.data) {
-        const errMsg = (res && res.error) ? translateBackendText(res.error) : t('msg.unknownErr');
-        if (chineseBadge) {
-          chineseBadge.textContent = t('mod.readFail');
-          chineseBadge.className = 'key-pill pill-danger';
-        }
-        if (chineseStatusDesc) {
-          chineseStatusDesc.textContent = t('mod.zh.failDetect', { err: errMsg });
-        }
-        return;
-      }
+      if (!res || !res.ok) return;
       lastVersionSyncState = res.versionSync || null;
       renderVersionSyncBanner(lastVersionSyncState);
-      const cfg = res.data;
-
-      currentChineseEnabled = Boolean(cfg.modules?.chinese?.enabled);
-      // 判定宿主界面是否已翻译：定向检查系统导航、活动栏、菜单及操作按钮等固有系统壳层（排除用户消息内容区域）
-      const isDomTranslated = (() => {
-        try {
-          const docLang = String(document.documentElement?.lang || '').trim().toLowerCase();
-          if (docLang === 'zh' || docLang.startsWith('zh-')) {
-            return true;
-          }
-          const systemContainers = document.querySelectorAll(
-            "div[role='navigation'], nav, header, [role='banner'], aside, [data-testid*='sidebar'], [data-testid*='navigation'], [class*='@container/titlebar'], .monaco-workbench, .activitybar"
-          );
-          const systemKeywords = ['新建对话', '新建会话', '新建', '设置', '账户', '项目', '关于', '帮助', '工作区', '管理', '自定义扩展', '资源管理器', '活动栏'];
-          for (let i = 0; i < systemContainers.length; i++) {
-            const container = systemContainers[i];
-            if (container.closest && container.closest('.chat-session, .conversation-view, .monaco-list-row, .markdown, [data-testid*="chat"], [data-testid*="message"]')) {
-              continue; // 严格排除用户聊天内容区
-            }
-            const labeledNodes = container.querySelectorAll ? container.querySelectorAll('button, a, [role="button"], [aria-label], [title], span') : [];
-            for (let j = 0; j < Math.min(labeledNodes.length, 40); j++) {
-              const node = labeledNodes[j];
-              const label = (node.getAttribute && (node.getAttribute('aria-label') || node.getAttribute('title'))) || '';
-              if (label && systemKeywords.some(kw => label.includes(kw))) return true;
-              const text = (node.textContent || '').trim();
-              if (text && systemKeywords.some(kw => text.includes(kw))) return true;
-            }
-            const txt = container.innerText || '';
-            if (systemKeywords.some(kw => txt.includes(kw))) return true;
-          }
-          const nav = document.querySelector("div[role='navigation'], nav");
-          if (nav && nav.innerText && systemKeywords.some(kw => nav.innerText.includes(kw))) {
-            return true;
-          }
-        } catch {}
-        return false;
-      })();
-      const disk = res.disk || {};
-
-      if (chineseBadge) {
-        if (!currentChineseEnabled) {
-          if (isDomTranslated) {
-            chineseBadge.textContent = t('mod.zh.badgeRestartEn');
-            chineseBadge.className = 'key-pill pill-warn';
-          } else {
-            chineseBadge.textContent = disk.chinese ? t('mod.zh.badgeOffReady') : t('mod.zh.badgeNotInstalled');
-            chineseBadge.className = 'key-pill pill-muted';
-          }
-        } else if (isDomTranslated) {
-          chineseBadge.textContent = t('mod.zh.badgeActive');
-          chineseBadge.className = 'key-pill pill-ok';
-        } else if (!disk.chinese) {
-          chineseBadge.textContent = t('mod.zh.badgeNotInjected');
-          chineseBadge.className = 'key-pill pill-danger';
-        } else {
-          chineseBadge.textContent = t('mod.zh.badgePendingRestart');
-          chineseBadge.className = 'key-pill pill-warn';
-        }
-      }
-      if (chineseStatusDesc) {
-        if (!currentChineseEnabled) {
-          if (isDomTranslated) {
-            chineseStatusDesc.textContent = t('mod.zh.descRestartEn');
-          } else {
-            chineseStatusDesc.textContent = disk.chinese
-              ? t('mod.zh.descOffReady')
-              : t('mod.zh.descOffNotInstalled');
-          }
-        } else if (isDomTranslated) {
-          chineseStatusDesc.textContent = t('mod.zh.descActive');
-        } else if (!disk.chinese) {
-          chineseStatusDesc.textContent = t('mod.zh.descNeedInject');
-        } else {
-          chineseStatusDesc.textContent = t('mod.zh.descPendingRestart');
-        }
-      }
-      if (btnToggleChineseModule) {
-        btnToggleChineseModule.textContent = currentChineseEnabled ? t('mod.zh.btnDisable') : t('mod.zh.btnEnable');
-      }
-      syncClientLanguageButtons();
-    } catch (err) {
-      const errMsg = err?.message || String(err);
-      if (chineseBadge) {
-        chineseBadge.textContent = t('mod.readErr');
-        chineseBadge.className = 'key-pill pill-danger';
-      }
-      if (chineseStatusDesc) {
-        chineseStatusDesc.textContent = t('mod.zh.errDetect', { err: errMsg });
-      }
-    }
+    } catch {}
   }
-
-  async function setClientLanguageTarget(wantChinese) {
-    if (Boolean(wantChinese) === Boolean(currentChineseEnabled)) return;
-    if (btnToggleChineseModule) {
-      btnToggleChineseModule.disabled = true;
-      btnToggleChineseModule.textContent = t('mod.processing');
-    }
-    try {
-      const res = await invokeModulesApi('toggle', 'chinese', Boolean(wantChinese), {
-        language: wantChinese ? 'zh-CN' : 'en'
-      });
-      if (!res || !res.ok) {
-        showClientLangResult(false, translateBackendText(res?.error) || t('mod.zh.toggleFail'));
-      } else {
-        needsRestartAfterApply = true;
-        if (btnClientLangRestart) btnClientLangRestart.hidden = false;
-        showClientLangResult(true, t('msg.appliedRestart'));
-      }
-      await refreshModulesDisplay();
-    } catch (e) {
-      showClientLangResult(false, `${t('mod.zh.toggleFail')}: ${e.message}`);
-    } finally {
-      if (btnToggleChineseModule) {
-        btnToggleChineseModule.disabled = false;
-        btnToggleChineseModule.textContent = currentChineseEnabled ? t('mod.zh.btnDisable') : t('mod.zh.btnEnable');
-      }
-    }
-  }
-
-  btnClientLangZhCn?.addEventListener('click', () => {
-    void setClientLanguageTarget(true);
-  });
-  btnClientLangEn?.addEventListener('click', () => {
-    void setClientLanguageTarget(false);
-  });
-
-  btnToggleChineseModule?.addEventListener('click', () => {
-    void setClientLanguageTarget(!currentChineseEnabled);
-  });
 
   const cliUnlockBadge = el('cli-unlock-badge');
   const cliUnlockMeta = el('cli-unlock-meta');
@@ -19096,7 +18841,6 @@
     { cardId: 'sleep-blocker-card', toggleId: 'btn-collapse-sleep-blocker', bodyId: 'sleep-blocker-body' },
     { cardId: 'window-tabs-card', toggleId: 'btn-collapse-window-tabs', bodyId: 'window-tabs-body' },
     { cardId: 'network-settings-card', toggleId: 'btn-collapse-network-settings', bodyId: 'network-settings-body' },
-    { cardId: 'client-lang-card', toggleId: 'btn-collapse-client-lang', bodyId: 'client-lang-body' },
     { cardId: 'cli-unlock-card', toggleId: 'btn-collapse-cli-unlock', bodyId: 'cli-unlock-body' },
     { cardId: 'accounts-settings-card', toggleId: 'btn-collapse-accounts-settings', bodyId: 'accounts-settings-body' },
     { cardId: 'hakimi-icon-card', toggleId: 'btn-collapse-hakimi-icon', bodyId: 'hakimi-icon-body' },
@@ -19163,11 +18907,6 @@
     void refreshSleepBlockerSettings();
     void refreshWindowTabsSettings();
   }, 500);
-  setTimeout(() => {
-    if (currentChineseEnabled) {
-      void refreshModulesDisplay();
-    }
-  }, 2000);
 
   // 二级抽屉 1（面板 B 内）: 指标与背景颜色自定义抽屉折叠展开
   const btnColors = el('btn-toggle-colors');

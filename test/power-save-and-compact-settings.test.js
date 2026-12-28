@@ -147,7 +147,7 @@ test('hakimi-power-save defaults to prevent-app-suspension, switches live withou
 
     // Other modules.json updates preserve sleepBlocker
     const cfg = loadModulesConfig();
-    cfg.modules.chinese.language = 'en';
+    cfg.windowTabs.mode = 'ssh-only';
     saveModulesConfig(cfg);
     assert.equal(loadModulesConfig().sleepBlocker.keepDisplayAwake, true);
 
@@ -518,7 +518,7 @@ function mountRendererForSettings({ isRemote = false, sleepBlockerImpl = null } 
   const api = {
     getSettings: async () => ({ ok: true, uiPreferences: {} }),
     saveSettings: async () => ({ ok: true }),
-    getModulesStatus: async () => ({ ok: true, data: { modules: { chinese: { enabled: true, language: 'zh-CN' } } } }),
+    getModulesStatus: async () => ({ ok: true, data: { modules: { meter: { enabled: true } } } }),
     getCliUnlockStatus: async () => ({ ok: true, data: { found: false } }),
     getHakimiUpgradeStatus: async () => ({ ok: true, supported: true, status: 'idle', installed: {} }),
     getHakimiIconStatus: async () => ({ ok: true, supported: false }),
@@ -574,7 +574,6 @@ test('settings cards default to compact collapsed rows and expand/collapse indep
       'hakimi-upgrade-card',
       'sleep-blocker-card',
       'network-settings-card',
-      'client-lang-card',
       'cli-unlock-card',
       'accounts-settings-card',
       'hakimi-icon-card',
@@ -584,6 +583,7 @@ test('settings cards default to compact collapsed rows and expand/collapse indep
       assert.equal(collapsedState[cardId], true, `${cardId} should start collapsed`);
       assert.equal(shadow.getElementById(cardId).getAttribute('data-collapsed'), 'true');
     }
+    assert.equal(shadow.getElementById('client-lang-card'), null);
 
     // Expand sleep-blocker card by clicking its header toggle button
     const sleepToggle = shadow.getElementById('btn-collapse-sleep-blocker');

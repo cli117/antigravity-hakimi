@@ -27,7 +27,7 @@
 5. **严禁修改提示词或注入任何外发请求拦截钩子**
    - 任何与官方默认不一致的 Prompt（主 Agent System Prompt、子代理提示词、工具定义、标题生成提示词）以及对发往后端请求载荷的拦截改写均存在高账号风控风险。
    - **绝对禁止**在 `language_server`、`agy` CLI 二进制、`app.asar` 主进程/预加载脚本或渲染层中修改提示词字符串，或挂接 `fetch` / `WebSocket` / `XMLHttpRequest` / `__JETSKI_LS_CLIENT_DECORATOR__` 外发请求拦截器（`test/asar-and-pruning.test.js` 对此有强制单测校验）。
-   - 桌面端官方语言包重定向（`payload/dist/meter-main.js` 中的 `configureOfficialLocaleSession`，仅限本机 `session.defaultSession` 回环 `/i18n/en.json`）与 Markdown `remark-gfm` 单波浪线修复预加载钩子（`buildMarkdownMainWorldPatchScript`）必须严格限定于本地 Electron 界面渲染，不得触碰提示词、Remote SSH 会话或外发网络请求。
+   - Markdown `remark-gfm` 单波浪线修复预加载钩子（`buildMarkdownMainWorldPatchScript`）必须严格限定于本地 Electron 界面渲染，不得触碰提示词、Remote SSH 会话或外发网络请求。
 6. **自定义网络代理**
    - `hakimi-network.js` 在官方主入口执行前加载已保存的代理配置，设置后台环境变量和本机 Electron session；配置页保存后由用户选择重启。关闭时恢复外部原始环境，Remote SSH 窗口不修改本机配置及独立 SSH session。旧免 TUN 模块及其裁剪符号继续保持移除。
 7. **禁止多份复制地区解锁核心与无限堆叠老版本兼容**

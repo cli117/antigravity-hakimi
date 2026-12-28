@@ -47,7 +47,6 @@ const {
 
 const {
   DEFAULT_CONFIG,
-  normalizeClientLanguage,
   getModulesConfigPath,
   loadModulesConfig,
   saveModulesConfig,
@@ -200,8 +199,6 @@ function packHakimiAsar(rawOpts = {}) {
   }
   assertNotOfficialAntigravityApp(destAsar, 'pack ASAR');
 
-  const hasExplicitLang = Boolean(rawOpts.hasExplicitLang);
-  const clientLang = rawOpts.clientLang || 'zh-CN';
   const forceConfig = Boolean(rawOpts.forceConfig);
   const skipConfig = Boolean(rawOpts.skipConfig);
 
@@ -440,8 +437,6 @@ function packHakimiAsar(rawOpts = {}) {
       !inspect.found ||
       !inspect.meterReady ||
       !inspect.markdownFixReady ||
-      !inspect.chineseReady ||
-      inspect.chineseStatus !== 'ready' ||
       (inspect.updaterSupported && !inspect.updaterReady) ||
       (inspect.sleepBlockerSupported && !inspect.sleepBlockerReady)
     ) {
@@ -459,18 +454,10 @@ function packHakimiAsar(rawOpts = {}) {
     if (!skipConfig) {
       configPath = getModulesConfigPath();
       const cfgExists = fs.existsSync(configPath);
-      const cfg = cfgExists
-        ? loadModulesConfig()
-        : JSON.parse(JSON.stringify(DEFAULT_CONFIG));
-
-      let dirty = !cfgExists || forceConfig;
-      if (!cfgExists || forceConfig || hasExplicitLang) {
-        cfg.modules.chinese.language = normalizeClientLanguage(clientLang);
-        cfg.modules.chinese.enabled = cfg.modules.chinese.language !== 'en';
-        dirty = true;
-      }
-      if (dirty) {
-        cfg.modules.chinese.lastUpdated = new Date().toISOString();
+      if (!cfgExists || forceConfig) {
+        const cfg = cfgExists
+          ? loadModulesConfig()
+          : JSON.parse(JSON.stringify(DEFAULT_CONFIG));
         saveModulesConfig(cfg);
       }
     }

@@ -70,7 +70,7 @@ test('saved settings apply on the next process start, before children inherit th
       assert.equal(child.status, 0);
       assert.equal(child.stdout.trim(), 'http://127.0.0.1:7897');
       const cfg = loadModulesConfig();
-      cfg.modules.chinese.language = 'en';
+      cfg.sleepBlocker.keepDisplayAwake = true;
       saveModulesConfig(cfg);
       assert.equal(network.getNetworkSettings().enabled, true);
       network.saveNetworkSettings({enabled: false, url: 'http://127.0.0.1:7897'});
@@ -90,7 +90,7 @@ test('saved settings apply on the next process start, before children inherit th
     });
     assert.equal(child.status, 0, child.stderr);
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'modules.json'), 'utf8'));
-    assert.equal(saved.modules.chinese.language, 'en');
+    assert.equal(saved.sleepBlocker.keepDisplayAwake, true);
     assert.deepEqual(saved.networkProxy, { enabled: false, url: 'http://127.0.0.1:7897' });
     assert.equal(JSON.stringify(saved).includes('external:8000'), false);
   } finally {
@@ -190,7 +190,7 @@ test('initializeNetwork fails open on malformed stored config, bad env snapshot,
     fs.writeFileSync(path.join(dir, 'modules.json'), JSON.stringify({
       schemaVersion: '0.8.3',
       networkProxy: { enabled: true, url: 'not-a-valid-url' },
-      modules: { meter: { enabled: true }, chinese: { enabled: true, language: 'zh-CN' } }
+      modules: { meter: { enabled: true } }
     }));
     const modulePath = path.resolve(__dirname, '../payload/dist/hakimi-network.js');
     const code = `(async () => {
@@ -223,7 +223,7 @@ test('initializeNetwork fails open on malformed stored config, bad env snapshot,
     fs.writeFileSync(path.join(dir, 'modules.json'), JSON.stringify({
       schemaVersion: '0.8.3',
       networkProxy: 'corrupted-string',
-      modules: { meter: { enabled: true }, chinese: { enabled: true, language: 'zh-CN' } }
+      modules: { meter: { enabled: true } }
     }));
     const checkSanitize = spawnSync(process.execPath, ['-e', `
       const assert = require('node:assert/strict');

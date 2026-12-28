@@ -703,8 +703,8 @@ test('renderer Settings icon card supports live preview, mask toggle, modal appl
       contextMeterAPI: {
         getModulesStatus: async () => ({
           ok: true,
-          data: { modules: { meter: { enabled: true }, chinese: { enabled: true, language: 'zh-CN' } } },
-          disk: { found: true, chinese: true, chineseReady: true, meterReady: true },
+          data: { modules: { meter: { enabled: true } } },
+          disk: { found: true, meterReady: true },
         }),
         getHakimiUpgradeStatus: async () => ({ ok: true, supported: true, status: 'idle', ready: false }),
         onHakimiUpgradeChanged: () => () => {},

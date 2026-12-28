@@ -364,12 +364,6 @@
     'settings.panelLang.desc': { 'zh-CN': '控制 Context Meter 面板、按钮、图表与提示文字。切换立即生效并保存，重启后保留；不改写上下文长度，不触发重启。', 'zh-TW': '控制 Context Meter 面板、按鈕、圖表與提示文字。切換立即生效並儲存，重啟後保留；不改寫上下文長度，不觸發重啟。', en: 'Controls Context Meter UI, charts, and messages. Applies and saves immediately without changing context limits or restarting.' },
     'settings.panelLang.saved': { 'zh-CN': '已切换并保存', 'zh-TW': '已切換並儲存', en: 'Saved' },
     'settings.panelLang.saveLocal': { 'zh-CN': '已切换（仅本地生效）', 'zh-TW': '已切換（僅本機生效）', en: 'Applied locally' },
-    'settings.clientLang.title': { 'zh-CN': '🖥️ 客户端界面语言（Antigravity 本身）', 'zh-TW': '🖥️ 用戶端介面語言（Antigravity 本身）', en: '🖥️ Client UI Language (Antigravity)' },
-    'settings.clientLang.aria': { 'zh-CN': '客户端界面语言', 'zh-TW': '用戶端介面語言', en: 'Client UI language' },
-    'settings.clientLang.statusLabel': { 'zh-CN': '客户端当前语言与生效方式', 'zh-TW': '用戶端目前語言與生效方式', en: 'Client language status & apply behavior' },
-    'settings.clientLang.licenseNote': { 'zh-CN': '说明：此设置控制本机 Antigravity 客户端界面（启用内置官方简体中文语言包），与上方插件面板语言相互独立。切换后需重启或刷新客户端生效；Remote SSH 窗口不受此设置影响。', 'zh-TW': '說明：此設定控制本機 Antigravity 用戶端介面（啟用內建官方簡體中文語言包），與上方外掛面板語言相互獨立。切換後需重新啟動或重新整理用戶端生效；Remote SSH 視窗不受此設定影響。', en: 'Note: Controls the local Antigravity client UI using the bundled official zh-CN locale pack, independent from Panel Language. Restart or reload to apply; Remote SSH windows are not affected.' },
-    'settings.clientLang.sourceLabel': { 'zh-CN': '汉化方案来源：', 'zh-TW': '中文化方案來源：', en: 'Localization source:' },
-    'settings.clientLang.sourceValue': { 'zh-CN': 'Antigravity 官方内置语言包', 'zh-TW': 'Antigravity 官方內建語言包', en: 'Antigravity built-in locale pack' },
     'settings.colors.title': { 'zh-CN': '🎨 指标与背景颜色自定义（默认跟随主题）', 'zh-TW': '🎨 指標與背景顏色自訂（預設跟隨主題）', en: '🎨 Metric & Background Colors (Follow Theme)' },
     'settings.colors.panelBg': { 'zh-CN': '面板与菜单统一背景色（0级跟随 / 自定义）', 'zh-TW': '面板與選單統一背景色（0 級跟隨 / 自訂）', en: 'Panel & menu background (Auto / Custom)' },
     'settings.colors.ringUsed': { 'zh-CN': '圆环已用部分', 'zh-TW': '圓環已用部分', en: 'Ring used' },
@@ -443,27 +437,8 @@
     'theme.lightTitle': { 'zh-CN': '当前主题：浅色模式 (固定)\n点击切换为：深色模式', 'zh-TW': '目前主題：淺色模式 (固定)\n點擊切換為：深色模式', en: 'Theme: Light (Fixed)\nClick to switch to Dark' },
     'theme.darkTitle': { 'zh-CN': '当前主题：深色模式 (固定)\n点击切换为：跟随宿主', 'zh-TW': '目前主題：深色模式 (固定)\n點擊切換為：跟隨宿主', en: 'Theme: Dark (Fixed)\nClick to switch to Follow IDE' },
 
-    // 模块状态（客户端语言 / 代理）
+    // 模块状态（代理 / 窗口 / 防休眠）
     'mod.readFail': { 'zh-CN': '⚠️ 读取失败', 'zh-TW': '⚠️ 讀取失敗', en: '⚠️ Read Failed' },
-    'mod.readErr': { 'zh-CN': '⚠️ 读取异常', 'zh-TW': '⚠️ 讀取異常', en: '⚠️ Read Error' },
-    'mod.processing': { 'zh-CN': '正在处理…', 'zh-TW': '正在處理…', en: 'Processing…' },
-    'mod.zh.failDetect': { 'zh-CN': '检测汉化状态失败: {err}', 'zh-TW': '偵測中文化狀態失敗: {err}', en: 'Failed to detect client language status: {err}' },
-    'mod.zh.errDetect': { 'zh-CN': '检测汉化状态异常: {err}', 'zh-TW': '偵測中文化狀態異常: {err}', en: 'Error detecting client language status: {err}' },
-    'mod.zh.badgeRestartEn': { 'zh-CN': '⏳ 需重启恢复英文', 'zh-TW': '⏳ 需重啟恢復英文', en: '⏳ Restart for English' },
-    'mod.zh.badgeOffReady': { 'zh-CN': '⚪ 已关闭 (官方英文)', 'zh-TW': '⚪ 已關閉 (官方英文)', en: '⚪ English (Active)' },
-    'mod.zh.badgeNotInstalled': { 'zh-CN': '⚪ 官方英文 (未就绪)', 'zh-TW': '⚪ 官方英文 (未就緒)', en: '⚪ English (Default)' },
-    'mod.zh.badgeActive': { 'zh-CN': '🟢 已生效', 'zh-TW': '🟢 已生效', en: '🟢 zh-CN Active' },
-    'mod.zh.badgeNotInjected': { 'zh-CN': '⚠️ 钩子缺失', 'zh-TW': '⚠️ 鉤子缺失', en: '⚠️ Not Ready' },
-    'mod.zh.badgePendingRestart': { 'zh-CN': '⏳ 待重启客户端生效', 'zh-TW': '⏳ 待重啟用戶端生效', en: '⏳ Restart Required' },
-    'mod.zh.descRestartEn': { 'zh-CN': '已切换为官方英文；当前窗口仍使用已加载的中文语言包，重启或刷新客户端后生效。', 'zh-TW': '已切換為官方英文；目前視窗仍使用已載入的中文語言包，重新啟動或重新整理用戶端後生效。', en: 'Switched to English; current window still uses the loaded zh-CN pack. Restart or reload to apply.' },
-    'mod.zh.descOffReady': { 'zh-CN': '客户端当前保持官方原生英文（切换为简体中文并重启或刷新即可加载官方内置语言包）。', 'zh-TW': '用戶端目前保持官方原生英文（切換為簡體中文並重新啟動或重新整理即可載入官方內建語言包）。', en: 'Client is running native English (switch to zh-CN and restart or reload to load the built-in official pack).' },
-    'mod.zh.descOffNotInstalled': { 'zh-CN': '客户端语言切换钩子未就绪，保持官方原生英文界面。', 'zh-TW': '用戶端語言切換鉤子未就緒，保持官方原生英文介面。', en: 'Client locale hook is not ready; running native English.' },
-    'mod.zh.descActive': { 'zh-CN': '客户端简体中文运行中：已加载 Antigravity 官方内置简体中文语言包。', 'zh-TW': '用戶端簡體中文執行中：已載入 Antigravity 官方內建簡體中文語言包。', en: 'Client zh-CN localization is active using the built-in official locale pack.' },
-    'mod.zh.descNeedInject': { 'zh-CN': '配置已开启简体中文，但当前磁盘 ASAR 缺少官方语言包切换钩子；请重新运行 bash ./build-hakimi.sh 重建 哈基米.app。', 'zh-TW': '設定已開啟簡體中文，但目前磁碟 ASAR 缺少官方語言包切換鉤子；請重新執行 bash ./build-hakimi.sh 重建 哈基米.app。', en: 'zh-CN is enabled in config, but ASAR lacks the official locale hook. Rebuild with: bash ./build-hakimi.sh' },
-    'mod.zh.descPendingRestart': { 'zh-CN': '简体中文配置已开启；重启或刷新客户端后加载官方内置语言包（需 Antigravity 2.41.1+）。', 'zh-TW': '簡體中文設定已開啟；重新啟動或重新整理用戶端後載入官方內建語言包（需 Antigravity 2.41.1+）。', en: 'zh-CN is enabled; restart or reload Antigravity to load the built-in official locale pack (requires Antigravity 2.41.1+).' },
-    'mod.zh.btnDisable': { 'zh-CN': '切换为官方英文 (需重启)', 'zh-TW': '切換為官方英文 (需重啟)', en: 'Switch to English (Restart)' },
-    'mod.zh.btnEnable': { 'zh-CN': '切换为简体中文 (需重启)', 'zh-TW': '切換為簡體中文 (需重啟)', en: 'Switch to 简体中文 (Restart)' },
-    'mod.zh.toggleFail': { 'zh-CN': '切换客户端语言失败', 'zh-TW': '切換用戶端語言失敗', en: 'Failed to switch client language' },
 
     // 模型卡片与列表细节
     'models.list.currentTag': { 'zh-CN': '当前', 'zh-TW': '目前', en: 'Current' },
@@ -1053,8 +1028,6 @@
       'speed.barSvg.aria': { 'zh-CN': '各模型与档位速度对比柱状图', 'zh-TW': '各模型與檔位速度對比長條圖', en: 'Model & effort speed comparison bar chart' },
       'speed.lineSvg.aria': { 'zh-CN': '所选模型与档位历史输出速度折线图', 'zh-TW': '所選模型與檔位歷史輸出速度折線圖', en: 'Selected model & effort speed trend line chart' },
       'settings.common.reading': { 'zh-CN': '读取中…', 'zh-TW': '讀取中…', en: 'Loading…' },
-      'settings.clientLang.detecting': { 'zh-CN': '正在检测桌面端汉化运行状态…', 'zh-TW': '正在偵測桌面端漢化執行狀態…', en: 'Checking desktop localization status…' },
-      'settings.clientLang.toggle': { 'zh-CN': '切换汉化状态', 'zh-TW': '切換漢化狀態', en: 'Toggle Localization' },
 
       // 模型查看提示 & 状态扩展 & 重启交互
       'panel.ctx.viewModelHint': { 'zh-CN': '仅查看模型配置；在此切换不会改变发送模型', 'zh-TW': '僅檢視模型設定；在此切換不會改變發送模型', en: 'Inspect model config only; does not change active chat model' },

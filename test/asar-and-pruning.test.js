@@ -71,6 +71,8 @@ const EXCLUDED_SYMBOLS = [
   'session-ctx-preset-bar',
   'applyQuickContextPreset',
   'resolveQuickContextTarget',
+  'configureOfficialLocaleSession',
+  'resolveOfficialZhCnUrl',
 ];
 
 function collectJsFiles(dir) {
@@ -310,24 +312,17 @@ test('asar-engine and packHakimiAsar preserve file-only unpacked/executable meta
       srcAsar,
       destAsar,
       stateDir,
-      clientLang: 'zh-CN',
-      hasExplicitLang: true,
     });
 
     assert.equal(res.ok, true);
     assert.match(res.sha256, /^[0-9a-f]{64}$/);
     assert.equal(res.sha256, asarEngine.computeAsarHeaderSha256(destAsar));
     assert.equal(res.inspect.meterReady, true);
-    assert.equal(res.inspect.chineseReady, true);
-    assert.equal(res.inspect.chineseStatus, 'ready');
     const packedEntries = asarEngine.builtinAsar.listPackage(destAsar);
     assert.equal(packedEntries.includes('/dist/i18n/zh-CN.json'), false);
     assert.equal(packedEntries.includes('/dist/i18n/i18n-runtime.js'), false);
     const packedPreload = asarEngine.builtinAsar.extractFile(destAsar, 'dist/preload.js').toString('utf8');
     assert.equal(packedPreload.includes('Antigravity Chinese Localization Injection'), false);
-    const cleanInspect = require(path.join(ROOT, 'payload', 'dist', 'modules-config.js')).inspectDiskModules(srcAsar);
-    assert.equal(cleanInspect.chinese, false);
-    assert.equal(cleanInspect.chineseReady, false);
 
     const mainCode = asarEngine.builtinAsar.extractFile(destAsar, 'dist/main.js').toString();
     const context = { process: { env: {} } };
@@ -360,8 +355,8 @@ test('asar-engine and packHakimiAsar preserve file-only unpacked/executable meta
     assert.equal(repackedMain, mainCode, 'repacking must not duplicate the startup hook');
 
     const savedCfg = JSON.parse(fs.readFileSync(res.configPath, 'utf8'));
-    assert.equal(savedCfg.modules.chinese.enabled, true);
-    assert.equal(savedCfg.modules.chinese.language, 'zh-CN');
+    assert.equal(savedCfg.modules.meter.enabled, true);
+    assert.equal(savedCfg.modules.chinese, undefined);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -483,6 +478,7 @@ test('renamed script and package references have zero stale antigravity-unlock.s
   const buildHakimiSrc = fs.readFileSync(path.join(ROOT, 'build-hakimi.sh'), 'utf8');
   assert.equal(buildHakimiSrc.includes('--chinese-title'), false, 'build-hakimi.sh must not retain --chinese-title');
   assert.equal(buildHakimiSrc.includes('CHINESE_TITLE'), false, 'build-hakimi.sh must not retain CHINESE_TITLE');
+  assert.equal(buildHakimiSrc.includes('--client-lang'), false, 'build-hakimi.sh must not retain --client-lang');
 });
 
 function writeSyntheticTestImage({ outPath, width, height, format, cornerAlphaZero }) {
@@ -848,6 +844,8 @@ test('checkAppVersionSync detects version mismatch and renderer exposes quick ac
     'id="drawer-arrow"',
     'session-total',
     'attachment-total',
+    'client-lang-card',
+    'btn-toggle-chinese-module',
   ]) {
     assert.equal(tpl.includes(removed), false, `${removed} should be removed from template.html`);
     assert.equal(renderedJs.includes(removed), false, `${removed} should be removed from meter-renderer.js`);
@@ -1165,7 +1163,6 @@ test('v2.34.0+ dist/utils.js loadHubWindowUrl anchor and authBootstrap CSRF reso
     });
     assert.equal(res.ok, true);
     assert.equal(res.inspect.meterReady, true);
-    assert.equal(res.inspect.chineseReady, true);
 
     const packedUtils = asarEngine.builtinAsar.extractFile(destAsar, 'dist/utils.js').toString('utf8');
     assert.ok(packedUtils.includes('require("./meter-main").installContextMeter(win);'));
@@ -1207,121 +1204,11 @@ test('v2.34.0+ dist/utils.js loadHubWindowUrl anchor and authBootstrap CSRF reso
   );
 });
 
-test('official locale redirect rewrites loopback /i18n/en.json to zh-CN.json with probe caching and fail-open guards', async () => {
+test('client i18n delegates to official Antigravity and legacy preload tags / modules.json entries are cleaned cleanly', () => {
   const meterMain = require(path.join(ROOT, 'payload', 'dist', 'meter-main.js'));
-  meterMain.clearRuntimeCaches();
+  assert.equal(meterMain.configureOfficialLocaleSession, undefined);
+  assert.equal(meterMain.resolveOfficialZhCnUrl, undefined);
 
-  assert.equal(
-    meterMain.resolveOfficialZhCnUrl('http://127.0.0.1:43210/i18n/en.json?v=2247c7df'),
-    'http://127.0.0.1:43210/i18n/zh-CN.json?v=2247c7df'
-  );
-  assert.equal(
-    meterMain.resolveOfficialZhCnUrl('https://localhost:8443/sub/i18n/en.json?v=1'),
-    'https://localhost:8443/sub/i18n/zh-CN.json?v=1'
-  );
-  assert.equal(meterMain.resolveOfficialZhCnUrl('https://example.com/i18n/en.json'), null);
-  assert.equal(meterMain.resolveOfficialZhCnUrl('http://127.0.0.1:43210/i18n/zh-CN.json'), null);
-  assert.equal(meterMain.resolveOfficialZhCnUrl('http://127.0.0.1:43210/i18n/en.json.bak'), null);
-
-  const makeSession = () => {
-    const calls = [];
-    return {
-      calls,
-      webRequest: {
-        onBeforeRequest(filter, handler) {
-          calls.push({ filter, handler });
-        },
-      },
-    };
-  };
-
-  const defaultSes = makeSession();
-  const otherSes = makeSession();
-  assert.equal(meterMain.configureOfficialLocaleSession(otherSes, { defaultSession: defaultSes }), false);
-  assert.equal(otherSes.calls.length, 0);
-  assert.equal(
-    meterMain.configureOfficialLocaleSession(defaultSes, { defaultSession: defaultSes, isRemoteSession: () => true }),
-    false
-  );
-  assert.equal(defaultSes.calls.length, 0);
-
-  let chineseEnabled = true;
-  let fetchMode = 'ok';
-  let fetchCount = 0;
-  const executed = [];
-  const fakeWc = {
-    isDestroyed: () => false,
-    executeJavaScript: async (code) => { executed.push(code); },
-  };
-  const deps = {
-    defaultSession: defaultSes,
-    isRemoteSession: () => false,
-    loadModulesConfig: () => ({ modules: { chinese: { enabled: chineseEnabled, language: chineseEnabled ? 'zh-CN' : 'en' } } }),
-    getWebContentsById: (id) => (id === 7 ? fakeWc : null),
-    getRemoteBackendForSender: () => null,
-    fetchFn: async () => {
-      fetchCount++;
-      if (fetchMode === 'ok') return { ok: true, status: 200, json: async () => ({ '1': { message: '设置' } }) };
-      if (fetchMode === '404') return { ok: false, status: 404, json: async () => ({}) };
-      if (fetchMode === 'html') return { ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } };
-      throw new Error('timeout');
-    },
-  };
-
-  assert.equal(meterMain.configureOfficialLocaleSession(defaultSes, deps), true);
-  assert.equal(meterMain.configureOfficialLocaleSession(defaultSes, deps), true);
-  assert.equal(defaultSes.calls.length, 1);
-  assert.deepEqual(defaultSes.calls[0].filter.urls, [
-    'http://127.0.0.1/*i18n/en.json*',
-    'https://127.0.0.1/*i18n/en.json*',
-    'http://localhost/*i18n/en.json*',
-    'https://localhost/*i18n/en.json*',
-  ]);
-
-  const { handler } = defaultSes.calls[0];
-  const invoke = (details) => new Promise((resolve) => handler(details, resolve));
-
-  const r1 = await invoke({ method: 'GET', url: 'http://127.0.0.1:4100/i18n/en.json?v=abc', webContentsId: 7 });
-  assert.deepEqual(r1, { redirectURL: 'http://127.0.0.1:4100/i18n/zh-CN.json?v=abc' });
-  assert.equal(fetchCount, 1);
-  assert.equal(executed.length, 1);
-  assert.ok(executed[0].includes('lang = "zh-CN"'));
-
-  // Cached positive probe avoids extra fetch
-  const r2 = await invoke({ method: 'GET', url: 'http://127.0.0.1:4100/i18n/en.json?v=abc', webContentsId: 7 });
-  assert.deepEqual(r2, { redirectURL: 'http://127.0.0.1:4100/i18n/zh-CN.json?v=abc' });
-  assert.equal(fetchCount, 1);
-
-  // Disabled language and non-GET bypass without probing
-  chineseEnabled = false;
-  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4101/i18n/en.json' }), {});
-  chineseEnabled = true;
-  assert.deepEqual(await invoke({ method: 'HEAD', url: 'http://127.0.0.1:4101/i18n/en.json' }), {});
-  assert.equal(fetchCount, 1);
-
-  // 404 and invalid HTML payloads fail open and are cached
-  fetchMode = '404';
-  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4102/i18n/en.json' }), {});
-  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4102/i18n/en.json' }), {});
-  assert.equal(fetchCount, 2);
-
-  fetchMode = 'html';
-  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4103/i18n/en.json' }), {});
-  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4103/i18n/en.json' }), {});
-  assert.equal(fetchCount, 3);
-
-  // Transient errors fail open without permanent negative caching
-  fetchMode = 'err';
-  assert.deepEqual(await invoke({ method: 'GET', url: 'http://127.0.0.1:4104/i18n/en.json' }), {});
-  assert.equal(fetchCount, 4);
-  fetchMode = 'ok';
-  assert.deepEqual(
-    await invoke({ method: 'GET', url: 'http://127.0.0.1:4104/i18n/en.json' }),
-    { redirectURL: 'http://127.0.0.1:4104/i18n/zh-CN.json' }
-  );
-  assert.equal(fetchCount, 5);
-
-  // cleanPreloadSource continues stripping legacy Chinese injection tags
   const { TAGS, cleanPreloadSource } = require(path.join(ROOT, 'payload', 'dist', 'modular-installer.js'));
   const legacyPreload = `const a = 1;\n${TAGS.CHINESE_START}\nvoid 0;\n${TAGS.CHINESE_END}\nconst b = 2;\n`;
   const stripped = cleanPreloadSource(legacyPreload);
@@ -1329,7 +1216,29 @@ test('official locale redirect rewrites loopback /i18n/en.json to zh-CN.json wit
   assert.equal(stripped.includes('const a = 1;'), true);
   assert.equal(stripped.includes('const b = 2;'), true);
 
-  meterMain.clearRuntimeCaches();
+  // Existing modules.json files containing legacy modules.chinese load safely and drop it on next save
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hakimi-modcfg-legacy-'));
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  try {
+    process.env.AG_METER_STATE_DIR = tmp;
+    fs.writeFileSync(
+      path.join(tmp, 'modules.json'),
+      JSON.stringify({
+        schemaVersion: '0.8.3',
+        modules: { meter: { enabled: true }, chinese: { enabled: true, language: 'zh-CN' } },
+      }),
+      'utf8'
+    );
+    const loaded = modulesConfig.loadModulesConfig();
+    assert.equal(loaded.modules.meter.enabled, true);
+    assert.equal(loaded.modules.chinese, undefined);
+    const saved = modulesConfig.saveModulesConfig(loaded);
+    assert.equal(saved.modules.chinese, undefined);
+  } finally {
+    if (prevStateDir === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevStateDir;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test('meter-main caches static bundle and coalesces concurrent ensureMeterInjected calls per WebContents', async () => {

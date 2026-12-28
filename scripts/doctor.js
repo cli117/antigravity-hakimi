@@ -185,14 +185,14 @@ function runDoctor(options = {}) {
       }
 
       const mods = modulesConfig.inspectDiskModules(hakimiAsar);
-      if (mods.meterReady && mods.chineseReady) {
-        push('hakimi_asar_modules', 'OK', '注入模块就绪度', 'Context Meter 监控与简体中文汉化已就绪');
+      if (mods.meterReady) {
+        push('hakimi_asar_modules', 'OK', '注入模块就绪度', 'Context Meter 监控模块已就绪');
       } else {
         push(
           'hakimi_asar_modules',
           'FAIL',
           '注入模块就绪度',
-          `模块状态异常 (meterReady=${mods.meterReady}, chineseReady=${mods.chineseReady}, chinese=${mods.chineseReason || mods.chineseStatus})`
+          `模块状态异常 (meterReady=${mods.meterReady}${mods.error ? `, error=${mods.error}` : ''})`
         );
       }
 

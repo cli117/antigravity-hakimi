@@ -181,7 +181,7 @@ test('modules-config persists and sanitizes windowTabs mode alongside other fiel
 
     // Other saves keep windowTabs intact
     const cfg = loadModulesConfig();
-    cfg.modules.chinese.language = 'en';
+    cfg.sleepBlocker.keepDisplayAwake = true;
     saveModulesConfig(cfg);
     assert.deepEqual(loadModulesConfig().windowTabs, { mode: 'ssh-only', alwaysShowTabBar: false, restoreLocalTabs: false });
 
@@ -1564,7 +1564,7 @@ function mountRendererForWindowTabs({ isRemote = false, windowTabsImpl = null, r
   const api = {
     getSettings: async () => ({ ok: true, uiPreferences: {} }),
     saveSettings: async () => ({ ok: true }),
-    getModulesStatus: async () => ({ ok: true, data: { modules: { chinese: { enabled: true, language: 'zh-CN' } } } }),
+    getModulesStatus: async () => ({ ok: true, data: { modules: { meter: { enabled: true } } } }),
     getCliUnlockStatus: async () => ({ ok: true, data: { found: false } }),
     getHakimiUpgradeStatus: async () => ({ ok: true, supported: true, status: 'idle', installed: {} }),
     getHakimiIconStatus: async () => ({ ok: true, supported: false }),

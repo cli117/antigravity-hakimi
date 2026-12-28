@@ -17,22 +17,8 @@ const DEFAULT_CONFIG = {
     meter: {
       enabled: true,
     },
-    chinese: {
-      enabled: true,
-      language: 'zh-CN', // 'zh-CN' | 'en'
-      desktopOnly: true,
-      lastUpdated: null,
-    },
   },
 };
-
-function normalizeClientLanguage(val, enabledHint) {
-  const s = String(val || '').trim().toLowerCase();
-  if (s === 'zh-cn' || s === 'zh' || s === 'zh-hans' || s === 'cn') return 'zh-CN';
-  if (s === 'en' || s === 'english' || s === 'en-us') return 'en';
-  if (enabledHint === false) return 'en';
-  return 'zh-CN';
-}
 
 function getModulesConfigPath() {
   return path.join(getStateDir(), 'modules.json');
@@ -85,14 +71,6 @@ function loadModulesConfig() {
           DEFAULT_CONFIG.modules.meter,
           parsed.modules.meter || {}
         );
-        const rawChinese = parsed.modules.chinese || {};
-        current.modules.chinese = {
-          enabled: true,
-          language: normalizeClientLanguage(rawChinese.language, rawChinese.enabled),
-          desktopOnly: true,
-          lastUpdated: rawChinese.lastUpdated || null,
-        };
-        current.modules.chinese.enabled = current.modules.chinese.language === 'zh-CN';
         return current;
       }
     } catch {}
@@ -113,15 +91,6 @@ function saveModulesConfig(cfg) {
     modules: {
       meter: {
         enabled: cfg?.modules?.meter?.enabled !== false,
-      },
-      chinese: {
-        enabled: cfg?.modules?.chinese?.enabled !== false && cfg?.modules?.chinese?.language !== 'en',
-        language: normalizeClientLanguage(
-          cfg?.modules?.chinese?.language,
-          cfg?.modules?.chinese?.enabled
-        ),
-        desktopOnly: true,
-        lastUpdated: cfg?.modules?.chinese?.lastUpdated || null,
       },
     },
   };
@@ -181,11 +150,7 @@ function inspectDiskModules(customPath = null) {
       asarPath: null,
       meter: false,
       meterReady: false,
-      chinese: false,
-      chineseReady: false,
-      chineseGate: false,
-      chineseStatus: 'unknown',
-      chineseReason: e.message,
+      error: e.message,
     };
   }
 
@@ -195,11 +160,7 @@ function inspectDiskModules(customPath = null) {
       asarPath: null,
       meter: false,
       meterReady: false,
-      chinese: false,
-      chineseReady: false,
-      chineseGate: false,
-      chineseStatus: 'unknown',
-      chineseReason: '未找到 哈基米.app app.asar',
+      error: '未找到 哈基米.app app.asar',
     };
   }
 
@@ -216,11 +177,7 @@ function inspectDiskModules(customPath = null) {
       asarPath,
       meter: false,
       meterReady: false,
-      chinese: false,
-      chineseReady: false,
-      chineseGate: false,
-      chineseStatus: 'unknown',
-      chineseReason: '读取或解构 ASAR 归档异常: ' + e.message,
+      error: '读取或解构 ASAR 归档异常: ' + e.message,
     };
   }
 
@@ -230,20 +187,6 @@ function inspectDiskModules(customPath = null) {
   const meterReady = meterInjected && meterPreload && meterFilesOk;
   const markdownFixReady =
     preloadStr.includes(TAGS.MARKDOWN_PRELOAD_START) && preloadStr.includes(TAGS.MARKDOWN_PRELOAD_END);
-
-  let meterMainStr = '';
-  if (entries.includes('/dist/meter-main.js')) {
-    try {
-      meterMainStr = builtinAsar.extractFile(asarPath, 'dist/meter-main.js').toString('utf8');
-    } catch {}
-  }
-  const chineseHasLegacyTags = preloadStr.includes(TAGS.CHINESE_START) && preloadStr.includes(TAGS.CHINESE_END);
-  const chineseReady = meterInjected && meterMainStr.includes('configureOfficialLocaleSession');
-  const chineseHasTags = chineseReady || chineseHasLegacyTags;
-  const chineseStatus = chineseReady ? 'ready' : 'not_injected';
-  const chineseReason = chineseReady
-    ? null
-    : '磁盘尚未包含官方语言包切换钩子，请重新运行 bash ./build-hakimi.sh 重建 哈基米.app';
 
   let sshBootstrapInjected = false;
   let sshManagerInjected = false;
@@ -300,11 +243,6 @@ function inspectDiskModules(customPath = null) {
     meter: meterInjected,
     meterReady,
     markdownFixReady,
-    chinese: chineseHasTags,
-    chineseReady,
-    chineseGate: chineseStatus === 'ready',
-    chineseStatus,
-    chineseReason,
     sshSupported,
     sshReady,
     updaterSupported,
@@ -430,7 +368,6 @@ module.exports = {
   SCHEMA_VERSION,
   PROJECT_VERSION,
   DEFAULT_CONFIG,
-  normalizeClientLanguage,
   getModulesConfigPath,
   loadModulesConfig,
   saveModulesConfig,

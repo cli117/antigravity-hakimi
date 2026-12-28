@@ -9,7 +9,6 @@
 #   4. 内核级与客户端能力整合：
 #      - 账号地区 / Free-tier 检测解锁 (ValidateAndOnboardAccount)
 #      - 双源静默自动升级与原子冷替换（官方更新源 + 哈基米 main）
-#      - 桌面端简体中文界面（纯本地 DOM 翻译，不影响请求与提示词）
 #      - 实时上下文占用监控、速率监测、8 类错误诊断与纯 Token 消费历史看板
 #
 # 用法:
@@ -29,7 +28,6 @@ SOURCE_KIND="official-local"
 FETCH_SOURCE=""
 STAGE_ONLY=0
 FORCE=1
-CLIENT_LANG=""
 ICON_PATH=""
 RAW_ICON=0
 FORCE_DEFAULT_ICON=0
@@ -66,7 +64,6 @@ usage() {
   --no-overwrite                  若输出 .app 路径已存在则报错退出而不覆盖
   --cli-only                      仅对本机 agy CLI 执行地区解锁，跳过 macOS 桌面应用构建（支持 Linux x86-64/arm64 与 macOS arm64）
   --cli-bin <path>                指定 agy 二进制路径并严格校验解锁
-  --client-lang <zh-CN|en>        桌面端界面语言 (首次写入配置默认为 zh-CN)
   --sign-identity <id>            可选：指定 macOS 代码签名证书名称或 40 位 SHA-1 哈希（也可通过 HAKIMI_CODESIGN_IDENTITY 设置）
   --adhoc                         可选：强制使用临时 ad-hoc 签名 (--sign -)，跳过本机持久化代码签名证书自动配置
   --force, -r, --restart, --patch-cli
@@ -147,11 +144,6 @@ while [[ $# -gt 0 ]]; do
       CLI_STRICT=1
       shift 2
       ;;
-    --client-lang)
-      require_arg "$@"
-      CLIENT_LANG="$2"
-      shift 2
-      ;;
     --sign-identity)
       require_arg "$@"
       SIGN_IDENTITY_OPT="$2"
@@ -193,13 +185,6 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
-
-if [[ -n "$CLIENT_LANG" ]]; then
-  case "$CLIENT_LANG" in
-    zh-CN|en) ;;
-    *) echo "无效 --client-lang: $CLIENT_LANG (可选: zh-CN | en)" >&2; exit 2 ;;
-  esac
-fi
 
 run_cli_unlock() {
   if command -v node >/dev/null 2>&1; then
@@ -407,7 +392,7 @@ if [[ -f "$SCRIPT_DIR/payload/dist/hakimi-ssd-mitigation.js" ]]; then
   node "$SCRIPT_DIR/payload/dist/hakimi-ssd-mitigation.js" --apply "$STAGE_LS" || echo "    [警告] SSD 写入缓解补丁跳过（不影响构建）"
 fi
 
-echo "==> [2/3] 重新打包 app.asar (Context Meter + 客户端汉化)"
+echo "==> [2/3] 重新打包 app.asar (Context Meter 与扩展载荷)"
 PACK_ARGS=(
   --src-asar "$SRC/Contents/Resources/app.asar"
   --dest-asar "$STAGE/Contents/Resources/app.asar"
@@ -449,9 +434,6 @@ if [[ $USING_CUSTOM_ICON -eq 1 ]]; then
 fi
 if [[ $STAGE_ONLY -eq 1 ]]; then
   PACK_ARGS+=(--skip-config --state-dir "$WORK/state")
-fi
-if [[ -n "$CLIENT_LANG" ]]; then
-  PACK_ARGS+=(--client-lang "$CLIENT_LANG")
 fi
 ASAR_HASH="$(node "$SCRIPT_DIR/scripts/pack-hakimi-asar.js" "${PACK_ARGS[@]}")"
 echo "  ElectronAsarIntegrity Resources/app.asar SHA256: $ASAR_HASH"

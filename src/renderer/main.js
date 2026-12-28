@@ -474,7 +474,6 @@
     }
   } catch {}
   let isContextSettingsView = activeContextTab === 'settings';
-  let needsRestartAfterApply = false;
   let restartTimeoutTimer = null;
   let hostSupportsRestart = true;
 

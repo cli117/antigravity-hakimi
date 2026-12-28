@@ -371,33 +371,7 @@
           </div>
         </div>
 
-        <!-- 1. 客户端界面语言 (哈基米) -->
-        <div class="ctx-settings-card" id="client-lang-card" data-collapsed="true">
-          <button id="btn-collapse-client-lang" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="client-lang-body">
-            <span class="ctx-settings-card-title" data-i18n="settings.clientLang.title">🖥️ 客户端界面语言（哈基米）</span>
-            <span class="ctx-settings-card-hdr-right">
-              <span id="chinese-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
-              <span class="ctx-settings-card-chevron" aria-hidden="true">▾</span>
-            </span>
-          </button>
-          <div id="client-lang-body" class="ctx-settings-card-body" hidden>
-            <div id="chinese-status-desc" class="ctx-settings-card-desc" data-i18n="settings.clientLang.detecting">正在检测桌面端汉化运行状态…</div>
-            <div class="ctx-segmented ctx-lang-segmented" id="client-lang-segmented" role="group" aria-label="客户端界面语言" data-i18n-aria="settings.clientLang.aria">
-              <button id="btn-client-lang-zh-CN" class="ctx-seg-btn" type="button" data-client-lang="zh-CN">简体中文</button>
-              <button id="btn-client-lang-en" class="ctx-seg-btn" type="button" data-client-lang="en">English</button>
-            </div>
-            <div id="client-lang-license-note" class="ctx-client-lang-note" data-i18n="settings.clientLang.licenseNote">说明：此设置控制桌面端壳层，与顶部插件面板语言相互独立。切换客户端语言在保存后需重启客户端完全生效。</div>
-            <div class="ctx-settings-card-actions">
-              <button id="btn-toggle-chinese-module" class="unlock-btn unlock-btn-primary" type="button" data-i18n="settings.clientLang.toggle">切换汉化状态</button>
-              <button id="btn-client-lang-restart" class="unlock-btn unlock-btn-secondary" type="button" hidden data-i18n="models.restartBtn">重启客户端使设置生效</button>
-            </div>
-            <div id="client-lang-result" class="unlock-result-box" style="display:none;">
-              <div id="client-lang-result-text" class="unlock-result-text"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. agy CLI 地区解锁 -->
+        <!-- agy CLI 地区解锁 -->
         <div class="ctx-settings-card" id="cli-unlock-card" data-collapsed="true">
           <button id="btn-collapse-cli-unlock" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="cli-unlock-body">
             <span class="ctx-settings-card-title" data-i18n="settings.cliUnlock.title">⌨️ agy CLI 地区解锁</span>
@@ -579,12 +553,6 @@
               </button>
             </label>
           </div>
-        </div>
-
-        <!-- 保留：兼容隐藏旧中文折叠触发节点 -->
-        <div id="chinese-i18n-drawer" hidden>
-          <button id="btn-toggle-chinese" type="button" hidden></button>
-          <div id="chinese-drawer-body" style="display:none;"><span id="chinese-drawer-arrow"></span></div>
         </div>
 
         <!-- 6. 面板背景与指标颜色自定义 -->

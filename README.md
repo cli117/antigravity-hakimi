@@ -35,10 +35,9 @@
    - 顶栏内置纯图标 `/compact` 快捷压缩按钮；缓存命中率智能区分新会话首轮冷启动与多轮缓存失效（琥珀色/红色告警与悬停构成气泡），并在会话详情提供四维缓存速览卡片。
    - 历史看板统计桌面端、本地 CLI（自动纳入本机 `agy` CLI、T3 Code `antigravity-acp` 与 Orca `agy-sessions` 会话）与已同步的 Remote SSH 远端主机纯 Token 消耗（输入 / 输出 / 缓存读取），提供按需惰性渲染的日/周/月/年/累计热力图、来源筛选（全部 / 桌面端 / CLI / SSH）、按模型与档位分组的输出速率中位数对比，以及订阅套餐（按 `userTier.id` 区分 `Google AI Ultra 5x` 与 `20x`）与 Prompt / Flow 额度池详情；支持归档元数据缓存（60s TTL）、远端只读按天聚合缓存（`~/.gemini/antigravity/remote_token_usage_v1.json`，不污染本机 `brain/` 与拼车本机周期占比）与隐藏标签页自动暂停空闲轮询。
 
-6. **Shell 代码块一键运行、文件路径右键定位与打开、简体中文界面与 Markdown 单波浪线修复**
+6. **Shell 代码块一键运行、文件路径右键定位与打开及 Markdown 单波浪线修复**
    - **Shell 代码块一键 `▶ 运行`**：自动识别聊天区 `bash` / `sh` / `zsh` / `shell` / `console` / `terminal` 代码块（适配宿主 `div.code-block` 卡片与 `<pre>`，优先从 React Fiber 读取完整原始 `codeSnippet`，排除非 Shell 代码块、终端卡片与编辑器），在代码块头部操作栏挂载 **`▶ 运行`** 按钮。**单击直接执行（零二次确认）**，自动按当前会话 `cascadeId` 对齐项目工作区根目录作为 `cwd`（兼顾相对与绝对路径并保留登录 Shell `PATH`），在代码块下方展开可折叠流式输出抽屉（实时 stdout/stderr、生效目录、耗时、退出码、停止/重跑/复制输出）；检测到会重启宿主 `哈基米.app` 的命令或 **`Shift + 点击` / 右键菜单** 时自动在独立系统 Terminal 窗口执行。仅限本机桌面窗口生效，Remote SSH 窗口自动隐藏并拦截。
    - **文件路径右键定位与打开（Finder / 「打开方式 >」）**：右键点击聊天区的本地 `file://` 链接、文件芯片或行内路径（支持 `~/...` 和工作区相对路径，可带行列号，如 `package.json:12:3`、`文档/示例.js#L4C2`，严格排除网页链接、代码块、图片与编辑器）即可弹出原生风格菜单，支持 **在 Finder 中显示**（文件已删除时自动回退打开父目录）、**打开方式 ▸**（自动探测本机 VS Code / Cursor / Windsurf / Trae / Zed / Sublime Text / Xcode / JetBrains IDE 及 iTerm / Ghostty / Warp / Terminal，编辑器支持行号列号跳转，系统默认打开自动拦截 `.command`/`.app`/`.pkg` 等可执行/安装包防误触）、**复制路径**与**复制文件**。仅限本机桌面窗口，Remote SSH 窗口自动禁用并拦截 IPC。
-   - **简体中文界面（官方内置语言包）**：仅针对本机 `session.defaultSession` 的回环 `/i18n/en.json` 请求，在探活确认官方 `i18n/zh-CN.json` 为有效 JSON 后重定向至同源 `/i18n/zh-CN.json` 并同步 `html[lang="zh-CN"]`（探活失败自动放行英文，不触碰提示词、外发请求或 Remote SSH 会话）；支持在面板中随时切回英文界面（`Antigravity 2.41.1+`）。
    - **Markdown `remark-gfm` 单波浪线修复**：在 `dist/preload.js` 注入本地回环主框架作用域的预加载钩子，将 `remark-gfm` 默认配置设为 `singleTilde: false`，防止数值范围或路径中的单 `~` 被误渲染为删除线，同时保留标准 `~~删除线~~`。
 
 7. **Remote SSH 远端无缝适配（Linux `x86-64` / `arm64` & macOS `Darwin`）**
@@ -166,7 +165,6 @@ bash ./set-hakimi-icon.sh --restore --restart
   --no-overwrite                  若输出 .app 路径已存在则报错退出而不覆盖
   --cli-only                      仅对本机 agy CLI 执行地区解锁，跳过 macOS 桌面应用构建（支持 Linux 与 macOS）
   --cli-bin <path>                指定 agy 二进制路径并严格校验解锁
-  --client-lang <zh-CN|en>        初始化桌面端界面语言 (首次默认为 zh-CN)
   --sign-identity <id>            可选：指定 macOS 代码签名证书名称或 40 位 SHA-1 哈希（也可通过 HAKIMI_CODESIGN_IDENTITY 设置）
   --adhoc                         可选：强制使用临时 ad-hoc 签名 (--sign -)，跳过本机持久化代码签名证书自动配置
   --force, -r, --restart, --patch-cli
@@ -226,4 +224,4 @@ bash ./build-hakimi.sh --stage-only --local
 
 ## 致谢与上游项目
 
-- **Context Meter / 看板与汉化基础**：本项目的前端监控面板、纯 Token 统计与桌面端简体中文化运行时基于 [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer)（`v0.8.3`）演进，在此基础上构建了 macOS Apple Silicon 独立 `/Applications/哈基米.app` 打包体系、双源静默自动升级与原子冷替换、自适应账号地区与 `agy` CLI 解锁、Remote SSH 远端自动解锁、左下角模型额度/Effort/快捷键卡片、macOS 钥匙串多账号冷切换及自定义图标能力。
+- **Context Meter / 看板基础**：本项目的前端监控面板与纯 Token 统计基于 [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer)（`v0.8.3`）演进，在此基础上构建了 macOS Apple Silicon 独立 `/Applications/哈基米.app` 打包体系、双源静默自动升级与原子冷替换、自适应账号地区与 `agy` CLI 解锁、Remote SSH 远端自动解锁、左下角模型额度/Effort/快捷键卡片、macOS 钥匙串多账号冷切换及自定义图标能力。
