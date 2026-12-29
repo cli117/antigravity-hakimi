@@ -14716,7 +14716,8 @@
     lastActiveAtMs: new Map(),    // parentId -> number (区分离开会话时的 lastUserViewTime 回写与后台手动标已读)
     hasRenderedBadges: false,
     mutationTimer: null,
-    docBound: false
+    docBound: false,
+    jumpingToSideQuestion: false
   };
 
   function sqTimestampToSec(ts) {
@@ -15604,7 +15605,8 @@
         }
       }
       const link = row?.querySelector?.('a[href]') || row?.querySelector?.('a') || row;
-      try { link?.click?.(); } catch {}
+      sqTracker.jumpingToSideQuestion = true;
+      try { link?.click?.(); } catch {} finally { sqTracker.jumpingToSideQuestion = false; }
     }
 
     // 同步点击目标 Tab 按钮以覆盖可能残留在 URL 的 ?tab= 参数
@@ -15795,8 +15797,97 @@
     onHostStoreChange();
   }
 
+  function exitMaximizedSidePanel(store = null) {
+    let targetStore = store || sqTracker.store || null;
+    if (!targetStore && typeof discoverHostRuntime === 'function') {
+      try {
+        discoverHostRuntime();
+        targetStore = sqTracker.store || null;
+      } catch {}
+    }
+    let hasLayoutSlice = false;
+    try {
+      const st = targetStore?.getState?.();
+      if (st && typeof st === 'object' && 'layout' in st) {
+        hasLayoutSlice = true;
+        if (st.layout?.isSidePanelMaximized === true && typeof targetStore?.dispatch === 'function') {
+          targetStore.dispatch({ type: 'layout/setSidePanelMaximized', payload: false });
+          return true;
+        }
+      }
+    } catch {}
+    if ((!targetStore || typeof targetStore.dispatch !== 'function' || !hasLayoutSlice) && typeof document !== 'undefined') {
+      try {
+        if (document.querySelector?.('[data-side-panel-maximized="true"]')) {
+          const toggleBtn = document.querySelector?.('[data-testid="toggle-maximize-pane"]');
+          if (toggleBtn && typeof toggleBtn.click === 'function') {
+            toggleBtn.click();
+            return true;
+          }
+        }
+      } catch {}
+    }
+    return false;
+  }
+
+  function revealMainConversationInHost(store = null, cascadeId = '') {
+    let changed = exitMaximizedSidePanel(store);
+    // 窄窗口 popover 模式下 AuxPane 会以全宽浮层遮挡主对话，跳转回主对话时将其收起；桌面宽屏不挂载该节点，不影响正常分屏
+    try {
+      const targetStore = store || sqTracker.store || null;
+      const st = targetStore?.getState?.();
+      if (
+        cascadeId &&
+        typeof targetStore?.dispatch === 'function' &&
+        typeof document !== 'undefined' &&
+        document.querySelector?.('[data-testid="side-panel-popover"]')
+      ) {
+        const rootId = typeof resolveRootParentId === 'function'
+          ? (resolveRootParentId(st, cascadeId) || cascadeId)
+          : cascadeId;
+        const isOpen =
+          st?.sidePanel?.conversationPanes?.[rootId]?.isPaneOpen === true ||
+          st?.sidePanel?.conversationPanes?.[cascadeId]?.isPaneOpen === true;
+        if (isOpen) {
+          targetStore.dispatch({
+            type: 'sidePanel/setSidePanelOpen',
+            payload: { panelScope: { kind: 'cascadeId', cascadeId: rootId }, isOpen: false }
+          });
+          changed = true;
+        }
+      }
+    } catch {}
+    return changed;
+  }
+
+  function findMainConversationRowClickTarget(e) {
+    if (!e || e.defaultPrevented) return null;
+    if (typeof e.button === 'number' && e.button !== 0) return null;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
+    if (sqTracker.jumpingToSideQuestion) return null;
+    const target = e.target;
+    if (!target || typeof target.closest !== 'function') return null;
+    const row = target.closest(
+      '[data-testid="conversation-row-sidebar"][data-cascade-id],[data-testid="conversation-row-history"][data-cascade-id]'
+    );
+    if (!row) return null;
+    if (target.closest('.agy-row-actions,button,input,textarea,[contenteditable="true"],[role="menu"],[role="menuitem"]')) {
+      return null;
+    }
+    const link = target.closest('a,[role="link"]');
+    if (link?.getAttribute?.('aria-disabled') === 'true' || row.getAttribute?.('aria-disabled') === 'true') {
+      return null;
+    }
+    const cid = String(row.getAttribute?.('data-cascade-id') || '').trim();
+    return cid || null;
+  }
+
   function onSqDocClick(e) {
     if (state.disposed) return;
+    const clickedCascadeId = findMainConversationRowClickTarget(e);
+    if (clickedCascadeId) {
+      revealMainConversationInHost(null, clickedCascadeId);
+    }
     const tabBtn = e?.target?.closest?.(`[data-tab-id^="${SQ_TAB_PREFIX}"]`);
     if (tabBtn) {
       setTimeout(() => {
@@ -15883,6 +15974,7 @@
     sqTracker.store = null;
     sqTracker.trajectoriesCtx = null;
     sqTracker.hasRenderedBadges = false;
+    sqTracker.jumpingToSideQuestion = false;
     releaseAllSqWatches();
     try { sqTracker.observer?.disconnect?.(); } catch {}
     sqTracker.observer = null;
@@ -16135,6 +16227,9 @@
       return navigateHubUrlForDeepLink(targetPath, targetSearch, sqMeta.rootParentId);
     }
 
+    if (typeof revealMainConversationInHost === 'function') {
+      revealMainConversationInHost(store, cascadeId);
+    }
     return navigateHubUrlForDeepLink(`/c/${encodeURIComponent(cascadeId)}`, '', cascadeId);
   }
 

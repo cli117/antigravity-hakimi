@@ -191,6 +191,9 @@
       return navigateHubUrlForDeepLink(targetPath, targetSearch, sqMeta.rootParentId);
     }
 
+    if (typeof revealMainConversationInHost === 'function') {
+      revealMainConversationInHost(store, cascadeId);
+    }
     return navigateHubUrlForDeepLink(`/c/${encodeURIComponent(cascadeId)}`, '', cascadeId);
   }
 

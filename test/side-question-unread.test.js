@@ -1085,3 +1085,125 @@ test('running indicator: renders rotating gapped indigo ring while running, prio
     h.cleanup();
   }
 });
+
+test('clicking a sidebar or history conversation row exits maximized side panel while ignoring action buttons, rename input, modifiers, disabled rows, and SQ jump', () => {
+  const initialState = {
+    trajectorySummaries: {
+      hasLoadedInitialSummaries: true,
+      snapshotInFlight: false,
+      summaries: {
+        [PARENT_A]: { annotations: { sideQuestionCascadeIds: [SQ_1], sideQuestionTitles: { [SQ_1]: 'Max SQ' }, lastUserViewTime: { seconds: 1000 } } },
+        [PARENT_B]: { annotations: { lastUserViewTime: { seconds: 1000 } } }
+      },
+      externalSummaries: {}
+    },
+    ephemeralFork: { forks: {} },
+    sideQuestion: { states: {} },
+    layout: { isSidePanelMaximized: true },
+    sidePanel: { conversationPanes: { [PARENT_A]: { isPaneOpen: true }, [PARENT_B]: { isPaneOpen: false } } },
+    sidePanelV2: { conversationPanes: { [PARENT_A]: { activeTabId: `side_question__${SQ_1}`, tabs: [] } } },
+    conversation: { convoState: { type: 'active', cascadeId: PARENT_A }, startingConversations: [] }
+  };
+
+  const h = mountRendererHarness({
+    initialState,
+    pathname: `/c/${PARENT_A}`,
+    localStorageInit: {
+      ag_side_question_unread_v1: JSON.stringify({
+        [PARENT_A]: { [SQ_1]: { completedAt: Date.now() - 1000, title: 'Max SQ' } }
+      })
+    }
+  });
+
+  try {
+    const rowA = h.addSidebarRow(PARENT_A);
+    const rowB = h.addSidebarRow(PARENT_B);
+    h.meter.syncSideQuestionUnreadForTest();
+
+    // 1) Clicking same active sidebar row A exits maximized Side Question
+    h.doc.dispatchDocEvent('click', { target: rowA.link, button: 0 });
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(h.runtime.dispatched.filter((a) => a.type === 'layout/setSidePanelMaximized'))),
+      [{ type: 'layout/setSidePanelMaximized', payload: false }]
+    );
+
+    // 2) Clicking another sidebar row B or history row while maximized also resets global isSidePanelMaximized
+    h.runtime.dispatched.length = 0;
+    h.doc.dispatchDocEvent('click', { target: rowB.link, button: 0 });
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(h.runtime.dispatched.filter((a) => a.type === 'layout/setSidePanelMaximized'))),
+      [{ type: 'layout/setSidePanelMaximized', payload: false }]
+    );
+
+    h.runtime.dispatched.length = 0;
+    const historyRow = h.doc.createElement('div');
+    historyRow.setAttribute('data-testid', 'conversation-row-history');
+    historyRow.setAttribute('data-cascade-id', PARENT_A);
+    const historyLink = h.doc.createElement('a');
+    historyLink.setAttribute('href', `/c/${PARENT_A}`);
+    historyRow.appendChild(historyLink);
+    h.doc.body.appendChild(historyRow);
+    h.doc.dispatchDocEvent('click', { target: historyLink, button: 0 });
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(h.runtime.dispatched.filter((a) => a.type === 'layout/setSidePanelMaximized'))),
+      [{ type: 'layout/setSidePanelMaximized', payload: false }]
+    );
+
+    // 3) Clicking action buttons, rename input, modifier click, right-click, or disabled offline row must NOT unmaximize
+    h.runtime.dispatched.length = 0;
+    const actionBtn = h.doc.createElement('button');
+    rowA.actions.appendChild(actionBtn);
+    const renameInput = h.doc.createElement('input');
+    rowA.row.appendChild(renameInput);
+    const disabledRow = h.doc.createElement('div');
+    disabledRow.setAttribute('data-testid', 'conversation-row-sidebar');
+    disabledRow.setAttribute('data-cascade-id', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee');
+    const disabledLink = h.doc.createElement('a');
+    disabledLink.setAttribute('role', 'link');
+    disabledLink.setAttribute('aria-disabled', 'true');
+    disabledRow.appendChild(disabledLink);
+    h.doc.body.appendChild(disabledRow);
+
+    h.doc.dispatchDocEvent('click', { target: actionBtn, button: 0 });
+    h.doc.dispatchDocEvent('click', { target: renameInput, button: 0 });
+    h.doc.dispatchDocEvent('click', { target: rowA.link, button: 0, metaKey: true });
+    h.doc.dispatchDocEvent('click', { target: rowA.link, button: 2 });
+    h.doc.dispatchDocEvent('click', { target: disabledLink, button: 0 });
+    assert.equal(
+      h.runtime.dispatched.some((a) => a.type === 'layout/setSidePanelMaximized'),
+      false,
+      'guarded clicks must not unmaximize'
+    );
+
+    // 4) Programmatic link.click() from jumpToUnreadSideQuestion must NOT unmaximize
+    h.loc.pathname = `/c/${PARENT_B}`;
+    h.runtime.store.setStateForTest({
+      ...h.runtime.store.getState(),
+      conversation: { convoState: { type: 'active', cascadeId: PARENT_B }, startingConversations: [] }
+    });
+    const origClick = rowA.link.click.bind(rowA.link);
+    rowA.link.click = () => {
+      h.doc.dispatchDocEvent('click', { target: rowA.link, button: 0 });
+      return origClick();
+    };
+    h.runtime.dispatched.length = 0;
+    h.meter.jumpSideQuestionUnreadForTest(PARENT_A, SQ_1);
+    assert.equal(rowA.link.clickedCount, 1);
+    assert.equal(
+      h.runtime.dispatched.some((a) => a.type === 'layout/setSidePanelMaximized'),
+      false,
+      'jumpToUnreadSideQuestion must not unmaximize'
+    );
+
+    // 5) When layout.isSidePanelMaximized is false, sidebar click dispatches nothing
+    h.runtime.store.setStateForTest({
+      ...h.runtime.store.getState(),
+      layout: { isSidePanelMaximized: false }
+    });
+    h.runtime.dispatched.length = 0;
+    h.doc.dispatchDocEvent('click', { target: rowB.link, button: 0 });
+    assert.equal(h.runtime.dispatched.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});

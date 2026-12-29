@@ -446,6 +446,12 @@ function createRendererDeepLinkHarness({
           if (node.getAttribute('data-testid') === 'conversation-row-sidebar' && node.hasAttribute('data-cascade-id')) {
             out.push(node);
           }
+        } else if (sel === '[data-side-panel-maximized="true"]') {
+          if (node.getAttribute('data-side-panel-maximized') === 'true') out.push(node);
+        } else if (sel === '[data-testid="toggle-maximize-pane"]') {
+          if (node.getAttribute('data-testid') === 'toggle-maximize-pane') out.push(node);
+        } else if (sel === '[data-testid="side-panel-popover"]') {
+          if (node.getAttribute('data-testid') === 'side-panel-popover') out.push(node);
         } else if (sel === 'a[href]' || sel === 'a') {
           if (node.tagName === 'A') out.push(node);
         }
@@ -640,6 +646,9 @@ function createRendererDeepLinkHarness({
 
   return {
     meter: sandbox.__AGContextMeter,
+    doc,
+    body,
+    FakeElement,
     locationObj,
     historyObj,
     pushCalls,
@@ -900,4 +909,123 @@ test('renderer deep-link waits for cold-start trajectorySummaries before resolvi
   ]);
   assert.deepEqual(hLegacy.acks, [3]);
   hLegacy.meter.dispose();
+});
+
+test('renderer deep-link to main conversation exits maximized Side Question (same conv, already_open, cross-conv, narrow popover, DOM fallback) without unmaximizing Side Question links', () => {
+  // 1. Same conversation with ?tab=side_question__<sq> and layout.isSidePanelMaximized === true
+  const hSameWithTab = createRendererDeepLinkHarness({
+    pathname: `/c/${UUID_A}`,
+    search: `?tab=side_question__${UUID_SQ}`,
+    hostStoreState: {
+      trajectorySummaries: {
+        hasLoadedInitialSummaries: true,
+        snapshotInFlight: false,
+        summaries: {
+          [UUID_A]: { annotations: { sideQuestionCascadeIds: [UUID_SQ] } },
+          [UUID_B]: { annotations: {} },
+        },
+      },
+      layout: { isSidePanelMaximized: true },
+      sidePanel: { conversationPanes: { [UUID_A]: { isPaneOpen: true }, [UUID_B]: { isPaneOpen: false } } },
+      sidePanelV2: { conversationPanes: { [UUID_A]: { activeTabId: `side_question__${UUID_SQ}`, tabs: [] } } },
+      sideQuestion: { states: {} },
+    },
+  });
+  hSameWithTab.emitPush({ cascadeId: UUID_A, seq: 20 });
+  assert.deepEqual(hSameWithTab.dispatchedActions, [
+    { type: 'layout/setSidePanelMaximized', payload: false },
+  ]);
+  assert.equal(hSameWithTab.pushCalls.length, 1);
+  assert.equal(hSameWithTab.pushCalls[0].url, `/c/${UUID_A}`);
+  assert.equal(hSameWithTab.locationObj.pathname, `/c/${UUID_A}`);
+  assert.equal(hSameWithTab.locationObj.search, '');
+  assert.deepEqual(hSameWithTab.acks, [20]);
+
+  // 2. Already on clean /c/<UUID_A> (already_open) while still maximized -> still dispatches unmaximize without redundant pushState
+  hSameWithTab.dispatchedActions.length = 0;
+  hSameWithTab.emitPush({ cascadeId: UUID_A, seq: 21 });
+  assert.deepEqual(hSameWithTab.dispatchedActions, [
+    { type: 'layout/setSidePanelMaximized', payload: false },
+  ]);
+  assert.equal(hSameWithTab.pushCalls.length, 1, 'must not push redundant history entry on already_open');
+  assert.deepEqual(hSameWithTab.acks, [20, 21]);
+
+  // 3. Returning from another conversation (/c/<UUID_B>) to /c/<UUID_A> while global isSidePanelMaximized is still true
+  hSameWithTab.locationObj.pathname = `/c/${UUID_B}`;
+  hSameWithTab.locationObj.search = '';
+  hSameWithTab.dispatchedActions.length = 0;
+  hSameWithTab.emitPush({ cascadeId: UUID_A, seq: 22 });
+  assert.deepEqual(hSameWithTab.dispatchedActions, [
+    { type: 'layout/setSidePanelMaximized', payload: false },
+  ]);
+  assert.equal(hSameWithTab.pushCalls.length, 2);
+  assert.equal(hSameWithTab.pushCalls[1].url, `/c/${UUID_A}`);
+
+  // 4. Side Question deep links (both bare <UUID_SQ> and explicit ?sideQuestion=<UUID_SQ>) must NOT unmaximize
+  hSameWithTab.dispatchedActions.length = 0;
+  hSameWithTab.emitPush({ cascadeId: UUID_SQ, seq: 23 });
+  assert.equal(
+    hSameWithTab.dispatchedActions.some((a) => a.type === 'layout/setSidePanelMaximized'),
+    false,
+    'bare Side Question deep link must keep maximized layout intact'
+  );
+  hSameWithTab.dispatchedActions.length = 0;
+  hSameWithTab.emitPush({ cascadeId: UUID_A, sideQuestionId: UUID_SQ, seq: 24 });
+  assert.equal(
+    hSameWithTab.dispatchedActions.some((a) => a.type === 'layout/setSidePanelMaximized'),
+    false,
+    'explicit Side Question deep link must keep maximized layout intact'
+  );
+
+  // 5. Desktop docked split view (isPaneOpen: true, isSidePanelMaximized: false, no popover) -> zero dispatches (preserves split view)
+  hSameWithTab.setHostStoreState({
+    trajectorySummaries: {
+      hasLoadedInitialSummaries: true,
+      snapshotInFlight: false,
+      summaries: { [UUID_A]: { annotations: { sideQuestionCascadeIds: [UUID_SQ] } } },
+    },
+    layout: { isSidePanelMaximized: false },
+    sidePanel: { conversationPanes: { [UUID_A]: { isPaneOpen: true } } },
+    sidePanelV2: { conversationPanes: { [UUID_A]: { activeTabId: `side_question__${UUID_SQ}`, tabs: [] } } },
+    sideQuestion: { states: {} },
+  });
+  hSameWithTab.dispatchedActions.length = 0;
+  hSameWithTab.emitPush({ cascadeId: UUID_A, seq: 25 });
+  assert.deepEqual(hSameWithTab.dispatchedActions, [], 'docked split view must remain intact');
+
+  // 6. Narrow popover mode ([data-testid="side-panel-popover"] mounted + isPaneOpen: true) -> closes blocking popover
+  const popoverEl = new hSameWithTab.FakeElement('div');
+  popoverEl.setAttribute('data-testid', 'side-panel-popover');
+  hSameWithTab.body.appendChild(popoverEl);
+  hSameWithTab.dispatchedActions.length = 0;
+  hSameWithTab.emitPush({ cascadeId: UUID_A, seq: 26 });
+  assert.deepEqual(hSameWithTab.dispatchedActions, [
+    {
+      type: 'sidePanel/setSidePanelOpen',
+      payload: { panelScope: { kind: 'cascadeId', cascadeId: UUID_A }, isOpen: false },
+    },
+  ]);
+  hSameWithTab.meter.dispose();
+
+  // 7. DOM fallback when host Redux store is unavailable: clicks toggle-maximize-pane only if data-side-panel-maximized="true"
+  const hDomFallback = createRendererDeepLinkHarness({
+    pathname: `/c/${UUID_A}`,
+    search: `?tab=side_question__${UUID_SQ}`,
+    hostStoreState: null,
+  });
+  const toggleBtn = new hDomFallback.FakeElement('button');
+  toggleBtn.setAttribute('data-testid', 'toggle-maximize-pane');
+  hDomFallback.body.appendChild(toggleBtn);
+
+  // Without data-side-panel-maximized="true" -> must NOT click toggle button
+  hDomFallback.emitPush({ cascadeId: UUID_A, seq: 30 });
+  assert.equal(toggleBtn.clicked, 0);
+
+  // With data-side-panel-maximized="true" -> clicks toggle button once to restore split view
+  const sheetEl = new hDomFallback.FakeElement('div');
+  sheetEl.setAttribute('data-side-panel-maximized', 'true');
+  hDomFallback.body.appendChild(sheetEl);
+  hDomFallback.emitPush({ cascadeId: UUID_A, seq: 31 });
+  assert.equal(toggleBtn.clicked, 1);
+  hDomFallback.meter.dispose();
 });
