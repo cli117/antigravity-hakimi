@@ -67,11 +67,29 @@ function generateWindowTabsOptionsUtilsCode() {
   );
 }
 
+// 恢复历史标签页时 createWindow 捕获的是带 /c/<uuid> 的会话 URL；新建本地标签/窗口须归约回 hub 根路径，避免重复打开同一会话。
+function buildLocalRootWindowUrlExpression(urlExpression) {
+  return `((_u) => { const _s = _u; try { const _p = new URL(_s); if (_p.protocol === "http:" || _p.protocol === "https:") { _p.pathname = "/"; _p.search = ""; _p.hash = ""; return _p.toString(); } } catch {} return _s; })(${urlExpression})`;
+}
+
 function generateWindowTabsAttachUtilsCode() {
+  const rootUrlExpr = buildLocalRootWindowUrlExpression('_t');
   return (
     `    ${TAGS.WINDOW_TABS_START}\n` +
-    `    try { require("./hakimi-window-tabs").attachWindowToTabGroup(win, { options, badge, windowOptions, initialWindowState: typeof initialWindowState !== "undefined" ? initialWindowState : undefined, openNewLocalWindow: () => { const _t = typeof resolveCurrentHubUrl === "function" ? resolveCurrentHubUrl(url) : url; return createWindow(_t, storageManager, { cascade: true }); }, focusLocalWindow: () => { const _lw = typeof getLastFocusedLocalHubWindow === "function" ? getLastFocusedLocalHubWindow() : getLocalHubWindows()[0]; if (_lw && !_lw.isDestroyed?.()) { if (_lw.isMinimized?.()) _lw.restore?.(); _lw.show?.(); _lw.focus?.(); } } }); } catch (e) { try { console.warn("[HakimiWindowTabs] attach failed:", e && e.message || e); } catch {} }\n` +
+    `    try { require("./hakimi-window-tabs").attachWindowToTabGroup(win, { options, badge, windowOptions, initialWindowState: typeof initialWindowState !== "undefined" ? initialWindowState : undefined, openNewLocalWindow: () => { const _t = typeof resolveCurrentHubUrl === "function" ? resolveCurrentHubUrl(url) : url; const _r = ${rootUrlExpr}; return createWindow(_r, storageManager, { cascade: true }); }, focusLocalWindow: () => { const _lw = typeof getLastFocusedLocalHubWindow === "function" ? getLastFocusedLocalHubWindow() : getLocalHubWindows()[0]; if (_lw && !_lw.isDestroyed?.()) { if (_lw.isMinimized?.()) _lw.restore?.(); _lw.show?.(); _lw.focus?.(); } } }); } catch (e) { try { console.warn("[HakimiWindowTabs] attach failed:", e && e.message || e); } catch {} }\n` +
     `    ${TAGS.WINDOW_TABS_END}\n`
+  );
+}
+
+// 同步修正官方 dist/utils.js 中 Cmd+N 的 createNewWindow：复用 resolveCurrentHubUrl 后同样清空 pathname/search/hash。
+const NEW_LOCAL_WINDOW_CREATE_RE =
+  /createWindow\(\s*resolveCurrentHubUrl\(\s*url\s*\)\s*,\s*storageManager\s*,\s*\{\s*cascade\s*:\s*true\s*\}\s*\)/g;
+
+function patchWindowTabsNewWindowUrlSource(source) {
+  if (!source || typeof source !== 'string') return source;
+  return source.replace(
+    NEW_LOCAL_WINDOW_CREATE_RE,
+    () => `createWindow(${buildLocalRootWindowUrlExpression('resolveCurrentHubUrl(url)')}, storageManager, { cascade: true })`
   );
 }
 
@@ -466,6 +484,7 @@ module.exports = {
   generateSleepBlockerUtilsCode,
   generateWindowTabsOptionsUtilsCode,
   generateWindowTabsAttachUtilsCode,
+  patchWindowTabsNewWindowUrlSource,
   generateMeterPreloadCode,
   buildMarkdownMainWorldPatchScript,
   generateMarkdownPreloadCode,

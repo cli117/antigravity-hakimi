@@ -25,6 +25,7 @@ const {
   generateSleepBlockerUtilsCode,
   generateWindowTabsOptionsUtilsCode,
   generateWindowTabsAttachUtilsCode,
+  patchWindowTabsNewWindowUrlSource,
   generateMeterPreloadCode,
   generateMarkdownPreloadCode,
   generateUpdaterWrapperSource,
@@ -258,6 +259,7 @@ function packHakimiAsar(rawOpts = {}) {
     if (!verifyCleanStructure(utils)) {
       throw new Error('cleanUtilsSource failed verifyCleanStructure check on dist/utils.js');
     }
+    utils = patchWindowTabsNewWindowUrlSource(utils);
 
     const hooks = generateMeterUtilsCode();
     utils = replaceUniqueRegex(

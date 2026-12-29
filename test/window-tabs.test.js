@@ -11,7 +11,12 @@ const { EventEmitter } = require('events');
 const ROOT = path.resolve(__dirname, '..');
 const asarEngine = require(path.join(ROOT, 'payload', 'dist', 'asar-engine.js'));
 const { packHakimiAsar } = require(path.join(ROOT, 'scripts', 'pack-hakimi-asar.js'));
-const { cleanUtilsSource, verifyCleanStructure } = require(path.join(ROOT, 'payload', 'dist', 'modular-installer.js'));
+const {
+  cleanUtilsSource,
+  verifyCleanStructure,
+  generateWindowTabsAttachUtilsCode,
+  patchWindowTabsNewWindowUrlSource,
+} = require(path.join(ROOT, 'payload', 'dist', 'modular-installer.js'));
 const { loadModulesConfig, saveModulesConfig, inspectDiskModules, getModulesConfigPath } = require(
   path.join(ROOT, 'payload', 'dist', 'modules-config.js')
 );
@@ -1311,6 +1316,67 @@ test('meter-main handleWindowTabsSettings enforces local main-frame guard and bl
   }
 });
 
+test('restored session windows open blank root tabs for + and Cmd+N instead of duplicating the restored route', () => {
+  const attachCode = generateWindowTabsAttachUtilsCode();
+  const sandbox = { console, URL };
+  vm.runInNewContext(`
+    (function () {
+      const url = "http://127.0.0.1:41234/c/11111111-2222-3333-4444-555555555555?project=foo#t=secret";
+      const win = {};
+      const storageManager = {};
+      const options = {};
+      const badge = "";
+      const windowOptions = {};
+      const initialWindowState = undefined;
+      const createWindow = (u, sm, opts) => ({ u, sm, opts });
+      const resolveCurrentHubUrl = (u) => u.replace(":41234", ":49876");
+      const getLastFocusedLocalHubWindow = () => null;
+      const getLocalHubWindows = () => [];
+      const require = () => ({ attachWindowToTabGroup: (_win, ctx) => { globalThis.__hakimiAttachCtx = ctx; } });
+      ${attachCode}
+    })();
+  `, sandbox);
+
+  const created = sandbox.__hakimiAttachCtx.openNewLocalWindow();
+  assert.equal(created.u, 'http://127.0.0.1:49876/');
+  assert.equal(created.opts.cascade, true);
+
+  const originalSource = `
+    function createWindow(url, storageManager, options) {
+      const createNewWindow = () => createWindow(resolveCurrentHubUrl(url), storageManager, { cascade: true });
+      return { url, options, createNewWindow };
+    }
+  `;
+  const patchedSource = patchWindowTabsNewWindowUrlSource(originalSource);
+  assert.ok(patchedSource.includes('_p.pathname = "/"'));
+  assert.equal(patchWindowTabsNewWindowUrlSource(patchedSource), patchedSource);
+  assert.equal(patchWindowTabsNewWindowUrlSource('function unrelated() {}'), 'function unrelated() {}');
+
+  const runSource = (source) => vm.runInNewContext(`
+    (function () {
+      const resolveCurrentHubUrl = (u) => u.replace(":41234", ":49876");
+      ${source}
+      const restored = createWindow(
+        "http://127.0.0.1:41234/c/11111111-2222-3333-4444-555555555555?project=foo#t=secret",
+        {}
+      );
+      const fromShortcut = restored.createNewWindow();
+      return { restoredUrl: restored.url, newWindowUrl: fromShortcut.url };
+    })();
+  `, { URL });
+  const before = runSource(originalSource);
+  assert.equal(
+    before.newWindowUrl,
+    'http://127.0.0.1:49876/c/11111111-2222-3333-4444-555555555555?project=foo#t=secret'
+  );
+  const after = runSource(patchedSource);
+  assert.equal(
+    after.restoredUrl,
+    'http://127.0.0.1:41234/c/11111111-2222-3333-4444-555555555555?project=foo#t=secret'
+  );
+  assert.equal(after.newWindowUrl, 'http://127.0.0.1:49876/');
+});
+
 test('packHakimiAsar injects window-tabs hooks into dist/utils.js, packs payload, and round-trips cleanly', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hakimi-tabs-asar-'));
   try {
@@ -1338,6 +1404,7 @@ test('packHakimiAsar injects window-tabs hooks into dist/utils.js, packs payload
       '    let win;',
       '    win = new electron_1.BrowserWindow(windowOptions);',
       '    void loadHubWindowUrl(win, url);',
+      '    const createNewWindow = () => createWindow(resolveCurrentHubUrl(url), storageManager, { cascade: true });',
       '    return win;',
       '}',
       'const showOrCreateWindow = (port) => {',
@@ -1371,6 +1438,11 @@ test('packHakimiAsar injects window-tabs hooks into dist/utils.js, packs payload
     assert.ok(packedUtils.includes('attachWindowToTabGroup'));
     assert.ok(packedUtils.includes('initialWindowState'));
     assert.ok(packedUtils.includes('windowOptions'));
+    assert.equal(
+      packedUtils.includes('createWindow(resolveCurrentHubUrl(url), storageManager, { cascade: true })'),
+      false
+    );
+    assert.ok(packedUtils.includes('_p.pathname = "/"'));
 
     const cleaned = cleanUtilsSource(packedUtils);
     assert.equal(cleaned.includes('hakimi-window-tabs'), false);
